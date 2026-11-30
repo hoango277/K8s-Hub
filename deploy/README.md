@@ -29,10 +29,12 @@ for coding inside lab1), `rca-lab/` (namespace and fast alerts for evaluating RC
 ## Jenkins setup (one time)
 
 1. Plugins: Kubernetes, Git, GitHub Branch Source, Credentials Binding, JUnit.
-2. Credentials (Manage Jenkins → Credentials), both *Username with password*:
-   - `registry-creds` — GitHub user + token with `write:packages` (pushes to GHCR)
-   - `gitops-push` — GitHub user + fine-grained token with `contents: write` on
-     **K8s-Hub-Gitops only** (Jenkins cannot write to the code repository)
+2. Credential (Manage Jenkins → Credentials), *Username with password*, ID `k8shub-cicd`:
+   GitHub user + a classic token with `write:packages` (push to GHCR) and `repo` (push to
+   K8s-Hub-Gitops). The Jenkinsfile reads two IDs, `REGISTRY_CREDS` and `GITOPS_CREDS`, both
+   set to `k8shub-cicd`; to narrow the blast radius later, create a fine-grained token with
+   `contents: write` on K8s-Hub-Gitops only and point `GITOPS_CREDS` at it. The same
+   credential can be the Multibranch source's scan credential (avoids GitHub API rate limits).
 3. New item → *Multibranch Pipeline* → GitHub source `hoango277/K8s-Hub`, script path
    `Jenkinsfile`. Add a GitHub webhook to `http://<jenkins>/github-webhook/` if GitHub can reach
    Jenkins; otherwise use *Scan Multibranch Pipeline Triggers* with a periodic interval.

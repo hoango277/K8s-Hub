@@ -11,10 +11,13 @@
 // This repository holds code only, so CI commits never land here (no build
 // loop, no "[ci skip]"). Plan and reasons: docs/ke-hoach/ci-cd.md.
 //
-// Needs: Kubernetes, Git, Credentials Binding, JUnit plugins. Credentials:
-//   registry-creds — username + token allowed to push images (GHCR: write:packages)
-//   gitops-push    — username + token allowed to push to K8s-Hub-Gitops only
-//                    (fine-grained token, contents: write on that one repo)
+// Needs: Kubernetes, Git, Credentials Binding, JUnit plugins. Credentials
+// (Username with password, IDs set in `environment` below):
+//   REGISTRY_CREDS — username + token allowed to push images (GHCR: write:packages)
+//   GITOPS_CREDS   — username + token allowed to push to K8s-Hub-Gitops
+// On lab1 both point at one GitHub token (`k8shub-cicd`). Two IDs are kept so
+// the GitOps push can move to a token scoped to that one repository without
+// touching the stages.
 // Only DEPLOY_BRANCH builds/pushes images and bumps the tag; other branches
 // and pull requests run the tests only.
 
@@ -96,6 +99,9 @@ spec:
     GITOPS_REPO   = 'github.com/hoango277/K8s-Hub-Gitops.git'
     GITOPS_BRANCH = 'main'
     VALUES_FILE   = 'environments/lab1/values.yaml'
+    // Jenkins credential IDs (Manage Jenkins → Credentials).
+    REGISTRY_CREDS = 'k8shub-cicd'
+    GITOPS_CREDS   = 'k8shub-cicd'
     PYTHONUTF8    = '1'
   }
 
@@ -149,7 +155,7 @@ spec:
     stage('Build & push images') {
       when { expression { isDeployBranch() } }
       steps {
-        withCredentials([usernamePassword(credentialsId: 'registry-creds',
+        withCredentials([usernamePassword(credentialsId: env.REGISTRY_CREDS,
                                           usernameVariable: 'REG_USER',
                                           passwordVariable: 'REG_PASS')]) {
           script {
@@ -165,7 +171,7 @@ spec:
     stage('Deploy: update image tag in GitOps repo') {
       when { expression { isDeployBranch() } }
       steps {
-        withCredentials([usernamePassword(credentialsId: 'gitops-push',
+        withCredentials([usernamePassword(credentialsId: env.GITOPS_CREDS,
                                           usernameVariable: 'GIT_USER',
                                           passwordVariable: 'GIT_TOKEN')]) {
           // A fresh shallow clone of the GitOps repo inside the workspace:
