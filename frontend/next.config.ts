@@ -1,10 +1,14 @@
 import type { NextConfig } from "next";
 
-// Không dùng `rewrites` để chuyển tiếp về backend nữa — nó gom cả phản hồi rồi
-// mới trả về, làm hỏng luồng SSE của khung chat. Việc chuyển tiếp nay do
-// src/app/api/backend/[...path]/route.ts đảm nhiệm.
+// No `rewrites` to forward to the backend: a rewrite buffers the whole response
+// before returning it, which breaks the chat's SSE stream. Forwarding is done by
+// src/app/api/backend/[...path]/route.ts instead.
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The container image (frontend/Dockerfile) runs `node server.js` from
+  // .next/standalone: only the traced server files, not all of node_modules.
+  // `next dev` and `next start` are unaffected.
+  output: "standalone",
 };
 
 export default nextConfig;

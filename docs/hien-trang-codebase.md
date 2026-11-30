@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 11/11/2026 (lần 19). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 30/11/2026 (lần 20). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -26,6 +26,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 112 luật, PageRank + **học trọng số từ phản hồi**, AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
 | Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
+| Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Viết xong, kiểm cục bộ** (30/11/2026), phần triển khai ở repo riêng **`hoango277/K8s-Hub-Gitops`** (đã push): 2 image build được bằng Docker và bằng kaniko như Jenkins, 460 test pass trong container Linux, chạy thử 2 container nối nhau, Helm chart `lint` + kubeconform 37/37 hợp lệ. **Chưa cài lên lab1** — kubeconfig hiện không khớp CA của cụm; mọi bước ghi lên cụm/Jenkins là của người dùng (mục 5) |
 | Audit log, đo lường chất lượng | Bảng `approvals` là nhật ký mọi thay đổi cụm (ai đề xuất, ai duyệt, kết quả, trạng thái trước khi chạy, hoàn tác), xem ở trang Approvals. Đo lường chất lượng (tỉ lệ duyệt, chấm điểm) **không làm** — bỏ cùng trang AI observability; `db/models/audit_log.py` vẫn là khung |
 | Đăng nhập, phân quyền (JWT, 3 vai trò) | **Chạy được đầu-cuối** (backend + frontend), đã kiểm qua HTTP thật |
 | Quản trị người dùng (trang `/users`) | **Chạy được**, đã kiểm bằng trình duyệt thật |
@@ -67,7 +68,8 @@ K8s-Hub/
 ├── frontend/         Next.js 16 + React 19 + Tailwind v4 + TanStack Query
 │   └── src/          đăng nhập, chat, skills/tools, approvals, chẩn đoán (RCA), người dùng, cấu hình làm thật; giám sát AI xem trên Langfuse (không có trang riêng)
 │       └── components/ui/  bộ component nền theo quy chuẩn UI/UX trong CLAUDE.md
-├── deploy/           dev-workspace/ (pod code-server, chưa apply) · sandbox/ (pod sandbox, đã apply) · observability/ (values Helm của Alloy) · rca-lab/ (namespace đánh giá + alert nhanh + receiver, đã apply) · chưa có helm/
+├── deploy/           README.md (CI: image + Jenkins) · dev-workspace/ (pod code-server, chưa apply) · observability/ (values Helm của Alloy) · rca-lab/ (namespace đánh giá + alert nhanh + receiver). Chart, values, sandbox, Argo CD đã chuyển sang repo K8s-Hub-Gitops (mục 5)
+├── Jenkinsfile       CI: test → kaniko build/push 2 image → commit tag mới vào repo K8s-Hub-Gitops (mục 5)
 ├── .claude/skills/   cap-nhat-hien-trang — quy trình cập nhật chính tài liệu này
 └── docs/             ĐỌC TRƯỚC: README.md (mục lục) · báo cáo này · ke-hoach/ (kế hoạch đang làm, ví dụ rca-groot.md) · 3 file .xlsx cũ
 ```
@@ -724,7 +726,7 @@ modal bị vẽ phía sau hộp thoại — nay render vào container của dial
 **Sandbox** (`modules/sandbox/`, `SANDBOX_BACKEND`, đổi được trên trang Cấu hình):
 - `local` — tiến trình con trên backend: không shell, môi trường tối giản (lệnh CLI được mang thêm
   `HOME`/`KUBECONFIG` để tìm cấu hình của chính nó; script thì không), thư mục tạm, giới hạn thời gian.
-- `kubernetes` — exec vào pod `k8s-hub-sandbox` (`deploy/sandbox/sandbox.yaml`): container `cli` có
+- `kubernetes` — exec vào pod `k8s-hub-sandbox` (`sandbox/sandbox.yaml` ở repo K8s-Hub-Gitops): container `cli` có
   token của ServiceAccount `sandbox` (đọc hầu hết, sửa workload, **không đọc Secret**) chạy lệnh qua
   `timeout`; container `runner` **không có token** chạy script (file skill gửi kèm dạng base64, tối đa
   ~75 KB). Hai container `readOnlyRootFilesystem`, không quyền root; kubectl/helm tải bằng initContainer
@@ -1147,10 +1149,54 @@ Langfuse cần **bản 3 trở lên**: SDK 4.x dựng trên OpenTelemetry và g�
 endpoint bản 2 không có. Trỏ sai bản thì xác thực thất bại lúc khởi động, ứng dụng vẫn chạy nhưng
 không có trace nào.
 
-Cả `frontend/Dockerfile` lẫn `backend/Dockerfile` đều có nhưng chưa ai build. Dockerfile backend cài
-phụ thuộc bằng `uv` từ `pyproject.toml`, trong khi nhóm cài bằng `pip` từ `requirements.txt` — hai nguồn
-có thể lệch nhau. **Chưa có `deploy/helm/`** (thư mục không tồn tại) — chưa có manifest nào để tự triển
-khai K8s-Hub lên cụm, dù hạ tầng quanh nó thì đã ở đó rồi.
+**Đóng gói và CI/CD (30/11/2026, kế hoạch `docs/ke-hoach/ci-cd.md`, hướng dẫn `deploy/README.md`).**
+Luồng GitOps, **hai repo**: repo này giữ mã + Dockerfile + `Jenkinsfile`; **`hoango277/K8s-Hub-Gitops`**
+(đã push, commit `07233e2`; bản clone `D:/SCHOOL/K8s-Hub-Gitops`) giữ `charts/k8s-hub`,
+`environments/lab1/values.yaml`, `sandbox/sandbox.yaml`, `argocd/`, `secrets.example.env`. Jenkins test →
+build 2 image bằng kaniko → đẩy lên GHCR → clone repo GitOps, ghi tag mới, commit (kèm link commit app +
+build) và push → Argo CD đồng bộ. Jenkins không bao giờ chạm cụm và không commit vào repo app (không có
+vòng lặp build); quay lại bản cũ = `git revert` commit đổi tag ở repo GitOps. Bản đầu để chart trong
+`deploy/` của repo này; đã chuyển hẳn sang repo GitOps để chỉ có một bản.
+
+- **Image.** `backend/Dockerfile` viết lại: `python:3.14-slim` (bản đang chạy test), cài bằng `pip` từ
+  `requirements.txt` với **`requirements.lock`** làm constraints (chép từ venv dev đã qua 460 test — một
+  lần resolve mới tháng 11/2026 kéo về `langfuse 5.x` chưa ai thử), copy thêm `skills/` (Dockerfile cũ
+  quên, trang Skills sẽ trống), chạy uid 10001. `frontend/Dockerfile`: bật `output: "standalone"` trong
+  `next.config.ts` (Dockerfile cũ copy `.next/standalone` mà config chưa bật — build sẽ hỏng), thêm
+  `.dockerignore` để không chép `node_modules` của Windows, chạy uid 1000. Cỡ: backend 569 MB,
+  frontend 311 MB.
+- **Helm chart** `charts/k8s-hub` (repo GitOps): backend 1 replica `strategy: Recreate` (hai pod chồng nhau sẽ
+  đánh dấu run RCA của nhau là thất bại), ConfigMap + Secret có sẵn qua `existingSecret` (Secret không
+  bao giờ vào Git; mẫu khoá ở `secrets.example.env` của repo GitOps), Job `alembic upgrade head` là hook
+  pre-install/pre-upgrade (Argo CD chạy thành PreSync), ServiceAccount `k8s-hub-backend` (đúng tên
+  sandbox đã cấp `pods/exec`), RBAC đọc = ClusterRole `view` + bổ sung (nodes, PV, StorageClass, RBAC, CRD,
+  metrics, `list secrets` cho metadata — tắt được), RBAC ghi chỉ khi không `read_only`, gói được về
+  từng namespace bằng `rbac.write.namespaces`. Frontend NodePort 30800, ServiceMonitor (`release: kps`)
+  chỉ render khi cụm có CRD, Ingress tuỳ chọn. Mọi container non-root, root filesystem chỉ đọc.
+- **`Jenkinsfile`**: agent là pod Kubernetes (python, node, 2 kaniko, yq, git); test backend ∥ frontend;
+  chỉ `main` build/đẩy image và đổi tag; credential `gitops-push` chỉ ghi được repo GitOps;
+  `disableConcurrentBuilds` để build cũ không ghi đè tag của build mới. Kaniko đã bị Google lưu trữ 06/2025 — image vẫn chạy, để thành
+  dòng `image:` dễ đổi sang fork.
+- **Argo CD** (`argocd/` ở repo GitOps): AppProject `k8s-hub` (chỉ repo GitOps, chỉ 2 namespace, tài
+  nguyên cấp cụm chỉ Namespace/ClusterRole/ClusterRoleBinding), Application `k8s-hub` (Helm
+  `charts/k8s-hub` + `../../environments/lab1/values.yaml`, prune + selfHeal) và `k8s-hub-sandbox`
+  (đồng bộ `sandbox/sandbox.yaml`).
+
+**Đã kiểm (không cần cụm):** build 2 image bằng Docker **và** bằng kaniko với đúng cờ của Jenkinsfile;
+ruff + 460 test pass trong `python:3.14-slim`; chạy 2 container nối nhau: `/api/v1/health` 200,
+`/health/ready` 503 khi không có CSDL (đúng thiết kế), `/metrics` có số liệu, trang `/login` 200, proxy
+`/api/backend/health` 200, log JSON, 3 skill mẫu có trong image, `alembic heads` = `7e2a9c4d1b60`;
+`helm lint`; kubeconform 37/37 hợp lệ (chart ở 2 bộ values, Argo CD, sandbox — có schema CRD của Argo CD
+và Prometheus Operator); lệnh `yq` đổi tag chỉ sửa 2 dòng; đoạn đăng nhập registry chạy được trong
+busybox của kaniko; mọi image ghim trong Jenkinsfile đều tồn tại; Jenkinsfile parse được bằng Groovy; **giả lập bước đổi tag**
+bằng `alpine/git` + `yq` trên bản sao repo GitOps — commit chỉ sửa 2 dòng `tag:`, thông điệp có link
+commit app và build; kubeconform lại trên repo GitOps 23/23 hợp lệ. **Chưa chạy:** Jenkinsfile trên Jenkins
+thật (chưa có credential), đồng bộ Argo CD, Job migration với CSDL thật.
+
+**Truy cập lab1 từ máy dev (30/11/2026):** `~/.kube/lab1.yaml` báo `x509: certificate signed by unknown
+authority` (CA của cụm đã đổi — cụm có vẻ được dựng lại hoặc xoay chứng chỉ), và tên `lab1` không còn
+trong file hosts. Các NodePort vẫn trả lời theo IP `192.168.1.28`: Argo CD v3.5.3 (30080), Jenkins 2.568.3
+(30081), Langfuse (30400). Không vượt kiểm tra TLS; cần lấy lại kubeconfig từ cụm.
 
 **Môi trường dev trên lab1** (`deploy/dev-workspace/`, viết xong, **chưa apply lên cụm**): một pod
 code-server (VS Code trên trình duyệt, NodePort 30880) để code ngay trong cụm. Pod dùng ServiceAccount
@@ -1160,7 +1206,8 @@ Node 22, kubectl, helm vào home (không cần root, không phải build image r
 workspace mở ra ngoài qua NodePort 30830 (frontend) và 30808 (backend); `env.cluster.example` là
 `.env` dùng DNS nội bộ của các service (`pg-rw.database.svc`, `…prometheus.monitoring.svc:9090`,
 `loki-gateway.loki.svc`, `tempo.tempo.svc:3200`, `langfuse-web.langfuse.svc:3000`) và
-không cần biến nào cho Kubernetes (tự dùng ServiceAccount của pod). Build image + CI/CD (Jenkins, Argo CD, Docker Hub/GHCR) là bước sau.
+không cần biến nào cho Kubernetes (tự dùng ServiceAccount của pod). Triển khai app thật dùng Helm
+chart + Argo CD ở trên, không dùng workspace.
 
 **Lab đánh giá RCA** (`deploy/rca-lab/base.yaml`, **đã apply lên lab1** 07/10/2026): namespace
 `rca-lab`, Secret `k8s-hub-rca-webhook` (token, tạo bằng lệnh, không nằm trong repo), PrometheusRule
@@ -1170,7 +1217,8 @@ rca-lab** (strategy `OnNamespace` mặc định) tới `http://192.168.1.27:8000
 "K8s-Hub backend from lab1" (TCP 8000, chỉ từ 192.168.1.28, tạo ngày 07/10/2026). Đổi IP máy dev thì sửa
 URL trong file rồi apply lại. Xoá hết: `kubectl delete namespace rca-lab`.
 
-**Pod sandbox** (`deploy/sandbox/sandbox.yaml`, **đã apply lên lab1**, pod 2/2 Running): namespace
+**Pod sandbox** (nay ở repo GitOps `sandbox/sandbox.yaml`, Argo CD app `k8s-hub-sandbox`; **đã apply lên
+lab1 cũ** — cụm có vẻ đã dựng lại, chưa kiểm còn không), pod 2/2 Running lúc kiểm: namespace
 `k8s-hub-sandbox`, ServiceAccount `sandbox` + ClusterRole riêng (không Secret), Role `sandbox-exec`
 cho backend (`k8s-hub/k8s-hub-backend`) và dev workspace. Request mỗi container 10m CPU / 32Mi — node
 lab1 đang gần hết CPU request.
@@ -1184,7 +1232,9 @@ vẫn chạy mã cũ, không báo lỗi) — sửa nhiều file mà hành vi kh�
 
 Lưu ý về phiên bản: `pyproject.toml` khai sàn rất thấp (`langgraph>=0.2.50`, `langchain-core>=0.3.20`,
 `langfuse>=3.0.0`) nhưng thực tế pip kéo về `langgraph 1.2`, `langchain-core 1.6`, `langfuse 4.15`.
-Chưa có file khoá phiên bản, nên hai máy cài cách nhau vài tháng có thể ra hai bộ thư viện khác hẳn.
+Image và CI nay dùng `backend/requirements.lock` (constraints, chép từ venv dev đã qua test); máy dev
+cài bằng `requirements.txt` vẫn có thể kéo bản mới hơn — nâng thư viện thì chạy test rồi sinh lại lock
+(lệnh ở đầu file).
 
 ---
 
@@ -1284,6 +1334,9 @@ Sắp theo mức độ nên xử lý sớm.
 - **Trang Giám sát AI "sắp có" mãi.** Đã gỡ hẳn (11/11/2026) thay vì làm: giám sát AI là Langfuse,
   thay đổi cụm là trang Approvals. Xoá cùng lúc router rỗng, 5 file khung của module, 3 component rỗng
   và `ComingSoon` (không trang nào còn dùng). 460 test pass, ruff/tsc/eslint sạch sau khi xoá.
+- **Chưa có cách triển khai app lên cụm; Dockerfile chưa ai build.** Nay có 2 Dockerfile đã build được
+  (sửa: thiếu `skills/`, Next.js chưa bật `standalone`, cài bằng `uv` lệch với `pip`), Helm chart,
+  Jenkinsfile, Argo CD (30/11/2026, mục 5). Chưa cài lên lab1.
   Gỡ luôn phụ thuộc `structlog` (khai trong `requirements.txt`/`pyproject.toml` nhưng không file
   nào dùng; log JSON chỉ cần thư viện chuẩn, xem mục 3.9).
 - **Cấu hình đổi trên web mất sau khi khởi động lại.** Nay lưu xuống Postgres (mục 3.2), có lịch sử
@@ -1294,7 +1347,12 @@ Sắp theo mức độ nên xử lý sớm.
 ### Còn tồn tại
 
 **000. Webhook RCA trỏ thẳng vào IP máy dev** (`192.168.1.27`): đổi mạng/IP hoặc tắt máy là alert
-không tới; khi backend chạy thành pod thì đổi URL sang Service trong cụm.
+không tới; khi backend chạy thành pod thì đổi URL sang Service trong cụm
+(`http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts`, `deploy/README.md` bước 5).
+
+**000b. Máy dev không còn vào được API của lab1** (30/11/2026): kubeconfig không khớp CA mới của cụm,
+tên `lab1` mất khỏi file hosts. Chat/RCA chạy từ máy dev sẽ không đọc được cụm cho tới khi lấy lại
+kubeconfig.
 
 **00. RCA chạy trong tiến trình backend.** Không có worker/hàng đợi: nhiều diagnosis cùng lúc tranh
 CPU với chat, và khởi động lại backend giữa chừng làm run đó thất bại (được đánh dấu lúc khởi động).
@@ -1351,8 +1409,9 @@ Xếp theo mức độ mở khoá cho phần còn lại:
 
 1. **Chuyển `SANDBOX_BACKEND=kubernetes`** khi demo (pod sandbox đã chạy) để lệnh custom tool không
    dùng kubeconfig admin của máy dev.
-2. **Deploy K8s-Hub thành pod trên lab1** với ServiceAccount riêng: đọc toàn cụm (không Secret) + sửa
-   workload để chạy thay đổi đã duyệt; thêm ServiceMonitor. Song song: bật Beyla để Tempo có trace thật.
+2. **Cài CI/CD lên lab1** (chart, Jenkinsfile, Argo CD đã viết và kiểm cục bộ — mục 5): lấy lại
+   kubeconfig, tạo Secret + CSDL riêng, 2 credential Jenkins, apply `argocd/` của repo GitOps, rồi đổi webhook RCA
+   sang Service. Song song: bật Beyla để Tempo có trace thật.
 3. **`k8s/rbac.py`** — SelfSubjectAccessReview trước khi đề xuất, để báo "không đủ quyền" ngay thay vì
    ở dry-run.
 4. **RCA:** chạy lại phần LLM của bộ đánh giá khi có quota (hoặc khoá trả phí) để đủ mẫu; rồi theo thứ tự ở
@@ -1366,7 +1425,7 @@ Prometheus: thứ chuyển được (token, cost) thì Langfuse hiển thị t�
 
 ---
 
-*Báo cáo này đọc mã ở trạng thái nhánh `hoa` (đã gộp `main` ngày 10/11/2026). Mọi nhận định về "chưa có" đều dựa trên nội dung file
+*Báo cáo này đọc mã ở trạng thái nhánh `hoa` (PR #4 đã gộp vào `main`). Mọi nhận định về "chưa có" đều dựa trên nội dung file
 tại thời điểm đọc, không dựa vào README hay kế hoạch.*
 
 *Giữ cho tài liệu này khớp với mã là quy tắc thường trực của dự án — xem `CLAUDE.md` và skill

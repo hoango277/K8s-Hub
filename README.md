@@ -58,6 +58,10 @@ sẽ ném `UnicodeEncodeError` và che mất lỗi thật.
 | Backend docs | http://localhost:8000/docs |
 | Langfuse, Prometheus, Loki | trên cụm `lab1`, địa chỉ đặt trong `backend/.env` |
 
+## Triển khai lên cụm (CI/CD)
+
+GitOps, hai repo: repo này chứa mã, Dockerfile và [Jenkinsfile](Jenkinsfile); trạng thái triển khai (Helm chart, values theo môi trường, Argo CD) nằm ở [K8s-Hub-Gitops](https://github.com/hoango277/K8s-Hub-Gitops). Jenkins test → build image bằng kaniko → commit tag mới vào repo GitOps → Argo CD đồng bộ lên namespace `k8s-hub`. Hướng dẫn: [deploy/README.md](deploy/README.md).
+
 ## Nguyên tắc an toàn
 
 Mọi hành động thay đổi cluster đi qua pipeline:

@@ -45,7 +45,7 @@ API: `app/api/v1/skills.py`. Built-in skills: `backend/skills/`.
 - `local` — a subprocess on the backend: no shell, stripped environment, temp
   dir, time limit. Guard rails, not isolation (the original 29/09/2026 choice).
 - `kubernetes` — the `runner` container of the sandbox pod
-  (`deploy/sandbox/sandbox.yaml`): no ServiceAccount token, no backend secrets,
+  (`sandbox/sandbox.yaml` in the K8s-Hub-Gitops repo): no ServiceAccount token, no backend secrets,
   read-only root filesystem.
 
 Either way, whoever can edit a skill can run code there, so editing is

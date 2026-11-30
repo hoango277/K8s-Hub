@@ -1,8 +1,16 @@
+# Only what the image needs goes into the build context: app/, migrations/,
+# skills/, alembic.ini and the two requirement files.
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+htmlcov/
+# Secrets: configuration comes from the pod's ConfigMap and Secret.
 .env
+.env.*
 tests/
+evals/
+rca_eval/

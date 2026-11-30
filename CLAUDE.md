@@ -47,6 +47,25 @@ cd frontend && npm run typecheck
 Cài lại phụ thuộc: `pip install -r backend/requirements-dev.txt`. Máy không có
 `uv` dù README có nhắc tới.
 
+## Triển khai: GitOps, không `kubectl apply` tay
+
+**Hai repo**: repo này chỉ chứa mã + Dockerfile + `Jenkinsfile`; mọi thứ triển khai
+(Helm chart, `environments/lab1/values.yaml`, sandbox, Argo CD) nằm ở
+**`hoango277/K8s-Hub-Gitops`** (bản clone cạnh repo này: `D:/SCHOOL/K8s-Hub-Gitops`).
+Hướng dẫn `deploy/README.md` + README của repo GitOps, lý do `docs/ke-hoach/ci-cd.md`.
+Jenkins test → build image bằng kaniko → commit tag mới vào repo GitOps;
+**Argo CD là đường duy nhất thay đổi namespace `k8s-hub`** (selfHeal xoá sửa tay).
+Đừng chép chart/manifest triển khai trở lại repo này — hai bản sẽ lệch nhau.
+
+- Secret của app **không bao giờ vào Git**: chart chỉ trỏ `existingSecret`; khoá mới
+  thì thêm vào `secrets.example.env` của repo GitOps.
+- Thêm/nâng phụ thuộc Python: sửa `requirements.txt` (+ `pyproject.toml`), chạy test,
+  rồi **sinh lại `backend/requirements.lock`** — image và CI cài theo file đó.
+- Backend giữ **1 replica, `Recreate`** (RCA chạy trong tiến trình). Thêm thư mục mà
+  backend đọc lúc chạy thì nhớ `COPY` trong `backend/Dockerfile` (từng quên `skills/`).
+- Biến môi trường mới của backend: thêm vào `backend.config` (không bí mật) hoặc
+  `secrets.example.env` (bí mật) — `.env` không có trong image.
+
 ## Ba cái bẫy hay mất thời gian
 
 - **`PYTHONUTF8=1` là bắt buộc.** Console Windows dùng cp1252, log tiếng Việt sẽ
@@ -197,7 +216,7 @@ Ba vai trò: `admin` (toàn quyền), `engineer` (sau này thêm/sửa/xoá skil
   `logs -f`, `exec -it`, `port-forward`.
 - **Script và lệnh chạy trong sandbox** (`SANDBOX_BACKEND`): `local` = tiến trình
   con trên backend (hàng rào, không cô lập); `kubernetes` = pod sandbox
-  (`deploy/sandbox/sandbox.yaml`) — container `runner` không có token chạy script,
+  (`sandbox/sandbox.yaml` ở repo K8s-Hub-Gitops) — container `runner` không có token chạy script,
   container `cli` có ServiceAccount riêng (không đọc Secret) chạy lệnh. Ai sửa
   được skill/custom tool là chạy được mã ở đó, nên chỉ engineer+ tạo/sửa.
 - Tool đọc cụm: LLM không viết PromQL/LogQL/TraceQL, kết quả luôn được tóm tắt,

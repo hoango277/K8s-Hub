@@ -9,7 +9,7 @@ Two backends, chosen by SANDBOX_BACKEND (runtime-editable):
   local       a subprocess on the backend. Fine on a developer machine; the
               guard rails (no shell, minimal environment, temp dir, time
               limit) limit accidents but are NOT isolation.
-  kubernetes  exec into the sandbox pod (deploy/sandbox/sandbox.yaml). Two
+  kubernetes  exec into the sandbox pod (K8s-Hub-Gitops: sandbox/sandbox.yaml). Two
               containers: `runner` has no credentials and runs scripts, `cli`
               holds the sandbox ServiceAccount and runs commands. Neither can
               see the backend's API keys, database or JWT secret, and a script

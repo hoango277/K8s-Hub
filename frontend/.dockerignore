@@ -1,0 +1,12 @@
+# node_modules on a Windows dev machine holds Windows-only native binaries
+# (e.g. the SWC/lightningcss builds); the image installs its own with npm ci.
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+npm-debug.log*
+Dockerfile
+.dockerignore
