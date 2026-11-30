@@ -1,7 +1,7 @@
 """System prompt for the operations assistant.
 
 Kept in its own place because this is what will be edited most and needs to be
-comparable across versions (see app/modules/observability/prompts.py).
+comparable across versions (each Langfuse trace shows the prompt it ran with).
 
 Rules when editing this file:
   - Don't make promises on the assistant's behalf for things the system can't

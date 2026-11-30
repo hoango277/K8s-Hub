@@ -11,7 +11,6 @@ import {
   PanelLeftOpen,
   Settings,
   Stethoscope,
-  Telescope,
   Users,
   Wrench,
   type LucideIcon,
@@ -49,7 +48,6 @@ const GROUPS: NavGroup[] = [
       { href: "/rca", label: "Diagnosis", icon: Stethoscope },
       { href: "/skills", label: "Skills", icon: Wrench },
       { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
-      { href: "/observability", label: "AI observability", icon: Telescope },
     ],
   },
   {

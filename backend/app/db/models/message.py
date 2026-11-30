@@ -79,7 +79,7 @@ class Message(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="complete")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # --- Traces for later inspection (observability use case) ---
+    # --- Link to the Langfuse trace of this turn, for later inspection ---
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
