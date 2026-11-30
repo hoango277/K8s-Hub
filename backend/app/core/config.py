@@ -294,7 +294,7 @@ class Settings(BaseSettings):
     # --- Sandbox: where commands and skill scripts run ---
     # local: a subprocess on the backend (a developer machine, or the backend
     # pod itself) — guard rails only, no isolation.
-    # kubernetes: `kubectl exec` into the sandbox pod (deploy/sandbox/), which
+    # kubernetes: `kubectl exec` into the sandbox pod (sandbox/ in K8s-Hub-Gitops), which
     # has no access to the backend's secrets and its own, narrower identity.
     SANDBOX_BACKEND: Literal["local", "kubernetes"] = Field(
         default="local",

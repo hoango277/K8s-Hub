@@ -1,4 +1,4 @@
-"""SANDBOX_BACKEND=kubernetes: exec into the sandbox pod (deploy/sandbox/sandbox.yaml).
+"""SANDBOX_BACKEND=kubernetes: exec into the sandbox pod (K8s-Hub-Gitops: sandbox/sandbox.yaml).
 
 The pod is created by that manifest, not by the backend: its RBAC is then
 written down and reviewed once, and the backend itself needs only `pods/exec`
@@ -93,8 +93,8 @@ async def _sandbox_pod() -> str:
             return pod.metadata.name
     raise SandboxError(
         f"No ready sandbox pod in namespace {settings.SANDBOX_NAMESPACE} "
-        f"(selector {settings.SANDBOX_SELECTOR}). Apply deploy/sandbox/sandbox.yaml, "
-        "or set SANDBOX_BACKEND=local."
+        f"(selector {settings.SANDBOX_SELECTOR}). Deploy sandbox/sandbox.yaml from the "
+        "K8s-Hub-Gitops repo, or set SANDBOX_BACKEND=local."
     )
 
 

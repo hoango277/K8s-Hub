@@ -16,7 +16,7 @@ here, with the gaps kubectl-ai leaves filled in:
 
 What a command can reach is whatever identity the sandbox runs it with: your
 kubeconfig with SANDBOX_BACKEND=local, the sandbox ServiceAccount with
-SANDBOX_BACKEND=kubernetes (deploy/sandbox/sandbox.yaml).
+SANDBOX_BACKEND=kubernetes (K8s-Hub-Gitops: sandbox/sandbox.yaml).
 """
 
 from __future__ import annotations
