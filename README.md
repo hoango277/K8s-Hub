@@ -9,17 +9,17 @@ Nền tảng hỗ trợ vận hành Kubernetes bằng AI: ra lệnh bằng ngôn
 | **K8s command through NL** | [nl_command/](backend/app/modules/nl_command/) | [chat/](frontend/src/app/(app)/chat/) |
 | **RCA** | [rca/](backend/app/modules/rca/) | [rca/](frontend/src/app/(app)/rca/) |
 | **Skills** | [skills/](backend/app/modules/skills/) | [skills/](frontend/src/app/(app)/skills/) |
-| **Observability (của LLM)** | [observability/](backend/app/modules/observability/) | [observability/](frontend/src/app/(app)/observability/) |
+| **Observability (của LLM)** | [observability/](backend/app/modules/observability/) — gửi trace lên Langfuse | giao diện Langfuse (không có trang riêng trong app) |
 
 ### Ba lớp observability
 
 | Lớp | Giám sát gì | Công cụ | Vị trí |
 |---|---|---|---|
-| **A** *(use case)* | LLM/agent: prompt, token, cost, tool call, **tác động lên cluster** | Langfuse + audit log | [modules/observability/](backend/app/modules/observability/) |
+| **A** *(use case)* | LLM/agent: prompt, token, cost, tool call, độ trễ từng bước | Langfuse | [modules/observability/](backend/app/modules/observability/) |
 | **B** | Cụm K8s **đích** — nguồn evidence cho RCA | Prometheus, Loki *(chỉ đọc)* | [integrations/](backend/app/integrations/), [rca/collectors/](backend/app/modules/rca/collectors/) |
 | **C** | Chính app K8s-Hub có sống/nhanh không | Prometheus scrape `/metrics`, logs → Loki | [core/telemetry.py](backend/app/core/telemetry.py) |
 
-B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của người khác, C **ghi** số liệu của mình. Langfuse chỉ biết LLM *định* làm gì — phần *thực sự đã đổi gì* nằm ở audit log, nối với nhau bằng `trace_id`.
+B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của người khác, C **ghi** số liệu của mình. Langfuse chỉ biết LLM *định* làm gì — phần *thực sự đã đổi gì trên cụm* nằm ở bảng `approvals` (kế hoạch, diff, người duyệt, kết quả, hoàn tác), xem ở trang Approvals.
 
 ## Stack
 

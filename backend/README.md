@@ -28,7 +28,7 @@ app/
 │   ├── nl_command/      # NL → K8s command (plan → dry-run → approve → execute)
 │   ├── rca/             # Root cause analysis (collect → correlate → hypothesize)
 │   ├── skills/          # Skill registry + MCP + runbook engine
-│   └── observability/   # LLM monitoring: Langfuse traces + audit + impact + eval
+│   └── observability/   # LLM monitoring: sends traces to Langfuse (no page of its own)
 ├── integrations/        # Clients for external systems: k8s, prometheus, loki, llm
 ├── services/            # Orchestration between api ↔ modules ↔ db
 └── workers/             # Background jobs (long runbooks, scheduled RCA)
@@ -40,7 +40,7 @@ Each module has its own `README.md` describing its pipeline and what each file i
 
 | Layer | What it watches | Where | Tools |
 |---|---|---|---|
-| **A** | LLM/agent: prompts, tokens, cost, tool calls, impact | `modules/observability/` | Langfuse + audit log |
+| **A** | LLM/agent: prompts, tokens, cost, tool calls, latency | `modules/observability/` | Langfuse (cluster changes: `approvals` table) |
 | **B** | The **target** K8s cluster (evidence for RCA) | `integrations/prometheus`, `integrations/loki` | Prometheus, Loki (read-only) |
 | **C** | Whether the K8s-Hub app itself is alive and fast | `core/telemetry.py` | Prometheus scrapes `/metrics`, logs → Loki |
 

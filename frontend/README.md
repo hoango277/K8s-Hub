@@ -21,13 +21,12 @@ src/
 │   │   ├── chat/         # USE CASE: NL -> K8s command
 │   │   ├── rca/          # USE CASE: root cause analysis
 │   │   ├── skills/       # USE CASE: skill catalog + runbook
-│   │   ├── observability/# USE CASE: trace, token/cost, cluster metrics
 │   │   └── approvals/    # hang doi phe duyet
 │   ├── layout.tsx
 │   └── globals.css       # Tailwind v4 + shadcn design tokens
 ├── components/
 │   ├── ui/               # shadcn/ui (chay `npx shadcn@latest add ...`)
-│   ├── chat/ rca/ skills/ observability/ layout/
+│   ├── chat/ rca/ skills/ approvals/ layout/
 ├── hooks/                # data fetching + SSE stream
 ├── lib/                  # api client, sse parser, utils
 ├── types/                # DTO, khop voi app/schemas cua backend

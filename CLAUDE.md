@@ -231,7 +231,9 @@ Ba vai trò: `admin` (toàn quyền), `engineer` (sau này thêm/sửa/xoá skil
 
 - **Langfuse = mọi thứ về con AI**: token, chi phí, lời gọi công cụ, độ trễ từng
   bước, theo người dùng/hội thoại. **Không chép sang Prometheus** — hai nguồn sẽ
-  lệch nhau.
+  lệch nhau. **App không có trang "AI observability"** (gỡ 11/11/2026 theo quyết định
+  người dùng): giám sát AI xem trên giao diện Langfuse, thay đổi cụm xem ở trang
+  Approvals. Đừng đề xuất dựng lại trang đó.
 - **Prometheus (`/metrics`, `core/telemetry.py`) = chỉ sức khoẻ dịch vụ**: số
   request, lỗi, độ trễ, luồng SSE đang mở. Label ít giá trị, không bao giờ gắn
   theo người dùng/hội thoại/trace.

@@ -200,8 +200,7 @@ def get_callback_handler(*, trace_id: str | None = None) -> Any | None:
         trace_id: Force the trace id for this turn. SHOULD always be passed,
             because the system writes `trace_id` to the `messages` table BEFORE
             the graph runs — without forcing it, Langfuse generates a different
-            id and the two sides can't be joined
-            (see `app/modules/observability/impact.py`).
+            id and a stored message could not be matched to its trace.
 
     Returns None when Langfuse is disabled; the caller simply passes no callback.
     """

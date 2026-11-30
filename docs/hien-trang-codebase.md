@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 10/11/2026 (lần 18). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 11/11/2026 (lần 19). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -8,8 +8,8 @@ Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `
 ## 1. Tóm tắt trong một trang
 
 K8s Hub được thiết kế quanh 4 use case: ra lệnh Kubernetes bằng ngôn ngữ tự nhiên, phân tích
-nguyên nhân gốc (RCA), thư viện skill/runbook, và giám sát chính con AI. Kho mã đã dựng **đầy đủ
-bộ khung thư mục cho cả 4**. Chạy thật: ra lệnh bằng ngôn ngữ tự nhiên (đọc cụm + đề xuất thay
+nguyên nhân gốc (RCA), thư viện skill/runbook, và giám sát chính con AI. Use case thứ tư giao hẳn
+cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riêng (mục 3.7). Chạy thật: ra lệnh bằng ngôn ngữ tự nhiên (đọc cụm + đề xuất thay
 đổi qua phê duyệt) thư viện skill, và RCA kiểu Groot (phát hiện sự kiện → đồ thị nhân quả → xếp hạng → AI kiểm chứng + báo cáo → trang Diagnosis).
 
 | Mảng | Tình trạng |
@@ -25,14 +25,14 @@ bộ khung thư mục cho cả 4**. Chạy thật: ra lệnh bằng ngôn ngữ 
 | Đọc trace ứng dụng trên cụm (Grafana Tempo) | **Chạy được đầu-cuối**: 3 công cụ cho trợ lý, đã thử với Tempo thật trên lab1 |
 | RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 112 luật, PageRank + **học trọng số từ phản hồi**, AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
-| Tracing: OTel + Langfuse | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối |
-| Audit log, đo lường chất lượng | Bảng `approvals` là nhật ký mọi thay đổi cụm (ai đề xuất, ai duyệt, kết quả); `audit_log.py` và đo lường chất lượng vẫn là khung |
+| Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
+| Audit log, đo lường chất lượng | Bảng `approvals` là nhật ký mọi thay đổi cụm (ai đề xuất, ai duyệt, kết quả, trạng thái trước khi chạy, hoàn tác), xem ở trang Approvals. Đo lường chất lượng (tỉ lệ duyệt, chấm điểm) **không làm** — bỏ cùng trang AI observability; `db/models/audit_log.py` vẫn là khung |
 | Đăng nhập, phân quyền (JWT, 3 vai trò) | **Chạy được đầu-cuối** (backend + frontend), đã kiểm qua HTTP thật |
 | Quản trị người dùng (trang `/users`) | **Chạy được**, đã kiểm bằng trình duyệt thật |
 
-Về khối lượng: backend có 146 file, ~20.100 dòng Python; **14 file chỉ chứa docstring kèm `TODO`**
-(không tính `__init__.py`; đếm file ≤ 3 dòng có `TODO`) — chủ yếu hạ tầng chung và schema. Frontend có 7 component/hook/type ở dạng khung rỗng — nhưng
-không còn **trang** nào trắng: trang chưa có tính năng hiện mô tả những gì nó sẽ làm. Nghĩa là cấu
+Về khối lượng: backend có 144 file, ~21.400 dòng Python; **12 file chỉ chứa docstring kèm `TODO`**
+(không tính `__init__.py`; đếm file ≤ 3 dòng có `TODO`) — chủ yếu hạ tầng chung và schema. Frontend có 6 component/hook/type ở dạng khung rỗng; mọi
+trang trên menu đều đã có tính năng (trang "sắp có" cuối cùng — Giám sát AI — đã gỡ 11/11/2026). Nghĩa là cấu
 trúc dự án đã được nghĩ xong và đóng cọc sẵn; phần thịt mới đắp vào một nhánh.
 
 Điểm mạnh rõ rệt của kho mã này là **chất lượng phần đã làm**: gần như mọi file đã hoàn thiện đều
@@ -53,19 +53,19 @@ nằm trong migration (`role_hop_le`, `status_hop_le`, `ix_chat_threads_user_moi
 ```
 K8s-Hub/
 ├── backend/          FastAPI + LangGraph + SQLAlchemy async
-│   ├── app/api/v1/   11 router: chat, auth, users, settings, health, approvals, rca, skills, tools (thật) + clusters, observability (rỗng)
+│   ├── app/api/v1/   10 router: chat, auth, users, settings, health, approvals, rca, skills, tools (thật) + clusters (rỗng)
 │   ├── app/core/     config.py (trung tâm hệ thống), security.py (JWT, bcrypt) + 3 file khung
 │   ├── app/db/       models users/refresh_tokens/chat_threads/messages/tool_calls + session
 │   ├── app/integrations/  llm, k8s (client + resources + diff), prometheus, loki, tempo (xong) · k8s/rbac (khung)
-│   ├── app/modules/  nl_command (agent + pipeline phê duyệt + chống prompt injection), tools, skills, sandbox (xong) · observability (tracing xong) · rca (xong; đã đánh giá 8 kịch bản)
-│   ├── app/schemas/  events.py, chat.py, auth.py (xong) + 5 file khung
+│   ├── app/modules/  nl_command (agent + pipeline phê duyệt + chống prompt injection), tools, skills, sandbox (xong) · observability (chỉ Langfuse: `langfuse_client` + `tracing`) · rca (xong; đã đánh giá 8 kịch bản)
+│   ├── app/schemas/  events.py, chat.py, auth.py, rca.py… (xong) + 4 file khung
 │   ├── app/services/ thread, auth, user service (xong) + 2 file khung
 │   ├── migrations/   12 revision Alembic, một head (`7e2a9c4d1b60`), đã áp vào CSDL dev
 │   ├── evals/security/  đo prompt injection gián tiếp: 4 payload tấn công + script + kết quả trước/sau (mục 3.11)
 │   ├── rca_eval/     đánh giá RCA: 8 kịch bản lỗi có nhãn trên namespace rca-lab + baseline chỉ LLM (mục 3.12)
 │   └── tests/unit/   25 file test (460 test, đều xanh khi venv cài đủ requirements)
 ├── frontend/         Next.js 16 + React 19 + Tailwind v4 + TanStack Query
-│   └── src/          đăng nhập, chat, skills/tools, approvals, chẩn đoán (RCA), người dùng, cấu hình làm thật; giám sát AI là "sắp có"
+│   └── src/          đăng nhập, chat, skills/tools, approvals, chẩn đoán (RCA), người dùng, cấu hình làm thật; giám sát AI xem trên Langfuse (không có trang riêng)
 │       └── components/ui/  bộ component nền theo quy chuẩn UI/UX trong CLAUDE.md
 ├── deploy/           dev-workspace/ (pod code-server, chưa apply) · sandbox/ (pod sandbox, đã apply) · observability/ (values Helm của Alloy) · rca-lab/ (namespace đánh giá + alert nhanh + receiver, đã apply) · chưa có helm/
 ├── .claude/skills/   cap-nhat-hien-trang — quy trình cập nhật chính tài liệu này
@@ -329,7 +329,8 @@ prop nguy hiểm của `ConfirmDialog` là `destructive`.
 
 Thanh điều hướng chia hai nhóm "Vận hành" và "Quản trị"; nhóm Quản trị (Người dùng, Cấu hình) chỉ
 `admin` thấy. Gõ thẳng URL thì `RoleGate` hiện trang "không có quyền" thay vì form sẽ lỗi 403.
-Chỉ còn trang Giám sát AI chưa có tính năng — hiện `ComingSoon` liệt kê những gì trang sẽ làm.
+Mọi trang trên menu đều đã có tính năng. Trang Giám sát AI (từng hiện `ComingSoon`) đã gỡ 11/11/2026
+cùng component `ComingSoon`: giám sát con AI xem thẳng trên Langfuse (mục 3.7).
 
 - `rca/*` — trang **Diagnosis** (`/rca`): danh sách run (lọc theo nguồn, khung xương khi tải, trống có
   hướng dẫn, tự làm mới khi có run đang chạy), hộp thoại "New diagnosis" (chọn namespace bằng Radix
@@ -481,6 +482,13 @@ backend không khởi động được — cài lại bằng `pip install -r req
 chạm cơ sở dữ liệu hay tầng HTTP thật**.
 
 ### 3.7 Tracing: OpenTelemetry + Langfuse
+
+**Đây là toàn bộ phần giám sát con AI** (use case thứ tư): token, chi phí, lời gọi tool, độ trễ từng
+bước, gom theo người dùng và hội thoại — xem trên giao diện Langfuse (`lab1:30400`). Ngày 11/11/2026
+người dùng quyết định **không làm trang "AI observability" trong app** và báo cáo phần này là tích hợp
+Langfuse; thay đổi thật trên cụm xem ở trang Approvals (bảng `approvals`). Đã xoá trang `/observability`,
+mục sidebar, `ComingSoon`, router `api/v1/observability.py` và 5 file khung của module (mục 4). Module
+`modules/observability/` chỉ còn hai file dưới đây.
 
 Điểm cần hiểu trước: **Langfuse từ bản 3 trở đi chính là OpenTelemetry**, không phải hệ thống song
 song. SDK nhận vào một `TracerProvider` có sẵn, gắn `SpanProcessor` của nó vào đó, và lấy `trace_id`
@@ -1054,8 +1062,8 @@ phản hồi thật; bộ quét giữ trạng thái trong bộ nhớ.
 
 ## 4. Những gì mới là khung
 
-15 file Python (không tính `__init__.py`) và 16 file TypeScript (component, hook, type cho RCA,
-clusters, observability) hiện chỉ có một dòng mô tả trách nhiệm kèm `TODO`.
+12 file Python (không tính `__init__.py`) và 6 file TypeScript (component, hook, type cho chat và
+clusters) hiện chỉ có một dòng mô tả trách nhiệm kèm `TODO`.
 Chúng không vô dụng: mỗi file là một quyết định thiết kế đã chốt về việc "cái gì nằm ở đâu".
 
 **Kubernetes.** Đọc, đề xuất, dry-run, diff, thực thi đã có (mục 3.5, 3.10). Còn rỗng:
@@ -1070,11 +1078,11 @@ cần.
 **Skills / Tools.** Đã làm (mục 3.5). MCP gỡ ngày 30/09 rồi thêm lại ngày 01/10/2026 với chính sách
 từng tool (mục 3.5, 3.10). Thao tác ghi là `tools/builtin/actions.py`.
 
-**Observability lớp A — còn 5 file rỗng.** `langfuse_client.py` và `tracing.py` đã viết xong
-(xem mục 3.7). Còn rỗng: `prompts` (prompt có version), `audit` (audit log append-only),
-`impact` (join trace ↔ audit), `evaluation` (dataset + LLM-as-judge), `metrics` (approval rate,
-dry-run fail rate). Trong đó `audit.py` là thứ đáng làm sớm nhất — Langfuse chỉ biết LLM *định*
-làm gì, còn *cluster thực sự đổi gì* thì không ai ghi lại cả.
+**Observability lớp A — không còn khung.** `langfuse_client.py` và `tracing.py` đã viết xong (mục
+3.7). Năm file khung `prompts`, `audit`, `impact`, `evaluation`, `metrics`, router
+`api/v1/observability.py`, trang `/observability` và 3 component rỗng của nó đã **xoá ngày
+11/11/2026**: giám sát AI giao cho Langfuse, còn "cụm thực sự đổi gì" đã có bảng `approvals` (kèm
+`before_state` và hoàn tác), nên `audit`/`impact` không cần nữa.
 
 
 **Hạ tầng chung.** `core/security.py` đã xong (mục 3.8). Còn rỗng: `core/permissions.py`
@@ -1083,8 +1091,8 @@ làm gì, còn *cluster thực sự đổi gì* thì không ai ghi lại cả.
 (bảng `approvals` đang đóng vai nhật ký thay đổi cụm), `schemas/approval.py` (schema của approvals
 đang khai ngay trong `api/v1/approvals.py`).
 
-**2 router API rỗng**: `clusters`, `observability`. Chúng đã được mount vào `api_router` nên
-hiện ra trong `/docs` nhưng không có endpoint nào.
+**1 router API rỗng**: `clusters`. Nó đã được mount vào `api_router` nên hiện ra trong `/docs`
+nhưng không có endpoint nào.
 
 ---
 
@@ -1273,6 +1281,9 @@ Sắp theo mức độ nên xử lý sớm.
   `trace-list`/`trace-detail`/`usage-chart` ở frontend cùng TODO proxy trace/token trong
   `api/v1/observability.py` — những thứ đó làm lại màn hình của Langfuse. Trang Giám sát AI giờ chỉ
   dự kiến phần Langfuse không biết: thay đổi thật trên cụm, tỉ lệ duyệt/từ chối, chấm điểm.
+- **Trang Giám sát AI "sắp có" mãi.** Đã gỡ hẳn (11/11/2026) thay vì làm: giám sát AI là Langfuse,
+  thay đổi cụm là trang Approvals. Xoá cùng lúc router rỗng, 5 file khung của module, 3 component rỗng
+  và `ComingSoon` (không trang nào còn dùng). 460 test pass, ruff/tsc/eslint sạch sau khi xoá.
   Gỡ luôn phụ thuộc `structlog` (khai trong `requirements.txt`/`pyproject.toml` nhưng không file
   nào dùng; log JSON chỉ cần thư viện chuẩn, xem mục 3.9).
 - **Cấu hình đổi trên web mất sau khi khởi động lại.** Nay lưu xuống Postgres (mục 3.2), có lịch sử
@@ -1355,7 +1366,7 @@ Prometheus: thứ chuyển được (token, cost) thì Langfuse hiển thị t�
 
 ---
 
-*Báo cáo này đọc mã ở trạng thái nhánh `main`. Mọi nhận định về "chưa có" đều dựa trên nội dung file
+*Báo cáo này đọc mã ở trạng thái nhánh `hoa` (đã gộp `main` ngày 10/11/2026). Mọi nhận định về "chưa có" đều dựa trên nội dung file
 tại thời điểm đọc, không dựa vào README hay kế hoạch.*
 
 *Giữ cho tài liệu này khớp với mã là quy tắc thường trực của dự án — xem `CLAUDE.md` và skill

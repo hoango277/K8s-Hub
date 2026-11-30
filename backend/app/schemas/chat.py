@@ -106,8 +106,8 @@ class MessageOut(BaseModel):
 
     # Tokens spent. The `messages` table has stored these from the start, but
     # they used to be missing here so the API silently dropped them — from the
-    # outside it looked as if the system could not count tokens. This is the
-    # data source for the cost section of the observability page.
+    # outside it looked as if the system could not count tokens. Per-user and
+    # per-conversation totals are in Langfuse.
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
 
