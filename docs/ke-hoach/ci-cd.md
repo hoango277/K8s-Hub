@@ -97,7 +97,9 @@ Jenkins **không bao giờ** `kubectl apply` lên cụm. Thứ duy nhất nó gh
 - Kaniko: Google lưu trữ (archive) dự án tháng 6/2025, image `gcr.io/kaniko-project/executor` không còn cập
   nhật nhưng vẫn kéo được; Chainguard và cộng đồng (`osscontainertools/kaniko`) đang duy trì fork. Image để ở
   hai dòng `image:` để đổi sang fork mà không sửa pipeline.
-- Credential Jenkins: `registry-creds` (đẩy image lên GHCR), `gitops-push` (token chỉ ghi repo GitOps).
+- Credential Jenkins: hai biến `REGISTRY_CREDS` (đẩy image lên GHCR) và `GITOPS_CREDS` (push repo GitOps).
+  Người dùng chọn dùng **một** token GitHub `k8shub-cicd` cho cả hai (30/11/2026) — đơn giản cho môi trường
+  lab; muốn thu hẹp thì đổi `GITOPS_CREDS` sang fine-grained token chỉ ghi repo GitOps, không sửa stage.
 - Chỉ nhánh `main` build/đẩy image và đổi tag; nhánh khác (`hoa`, PR) chỉ chạy test. `disableConcurrentBuilds`
   để build cũ không ghi đè tag của build mới; push lỗi do có commit chen giữa thì `pull --rebase` thử lại một lần.
 
@@ -121,7 +123,7 @@ Groovy; giả lập bước đổi tag với `alpine/git` + `yq` trên bản sao
 
 1. Sửa kubeconfig (CA của cụm đã đổi) và dòng `lab1` trong file hosts.
 2. Tạo namespace `k8s-hub` + Secret `k8s-hub-secrets` (CSDL riêng cho bản chạy trên cụm).
-3. Jenkins: hai credential, job Multibranch trỏ vào repo app, webhook GitHub.
+3. Jenkins: credential `k8shub-cicd`, job Multibranch trỏ vào repo app, quét định kỳ (GitHub khó gọi tới lab1).
 4. `kubectl apply -f argocd/` của repo GitOps (thêm credential repo vào Argo CD nếu repo private).
 5. Sau khi backend chạy thành pod: đổi URL webhook trong `deploy/rca-lab/base.yaml` sang
    `http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` (bỏ phụ thuộc IP máy dev — rủi ro 000).

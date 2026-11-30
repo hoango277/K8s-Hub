@@ -1174,7 +1174,8 @@ vòng lặp build); quay lại bản cũ = `git revert` commit đổi tag ở re
   từng namespace bằng `rbac.write.namespaces`. Frontend NodePort 30800, ServiceMonitor (`release: kps`)
   chỉ render khi cụm có CRD, Ingress tuỳ chọn. Mọi container non-root, root filesystem chỉ đọc.
 - **`Jenkinsfile`**: agent là pod Kubernetes (python, node, 2 kaniko, yq, git); test backend ∥ frontend;
-  chỉ `main` build/đẩy image và đổi tag; credential `gitops-push` chỉ ghi được repo GitOps;
+  chỉ `main` build/đẩy image và đổi tag; credential Jenkins `k8shub-cicd` (một token GitHub dùng cho cả GHCR lẫn push repo GitOps, đặt qua
+  `REGISTRY_CREDS`/`GITOPS_CREDS` để tách ra được);
   `disableConcurrentBuilds` để build cũ không ghi đè tag của build mới. Kaniko đã bị Google lưu trữ 06/2025 — image vẫn chạy, để thành
   dòng `image:` dễ đổi sang fork.
 - **Argo CD** (`argocd/` ở repo GitOps): AppProject `k8s-hub` (chỉ repo GitOps, chỉ 2 namespace, tài
@@ -1410,7 +1411,7 @@ Xếp theo mức độ mở khoá cho phần còn lại:
 1. **Chuyển `SANDBOX_BACKEND=kubernetes`** khi demo (pod sandbox đã chạy) để lệnh custom tool không
    dùng kubeconfig admin của máy dev.
 2. **Cài CI/CD lên lab1** (chart, Jenkinsfile, Argo CD đã viết và kiểm cục bộ — mục 5): lấy lại
-   kubeconfig, tạo Secret + CSDL riêng, 2 credential Jenkins, apply `argocd/` của repo GitOps, rồi đổi webhook RCA
+   kubeconfig, tạo Secret + CSDL riêng, job Jenkins (credential `k8shub-cicd` đã tạo 30/11/2026), apply `argocd/` của repo GitOps, rồi đổi webhook RCA
    sang Service. Song song: bật Beyla để Tempo có trace thật.
 3. **`k8s/rbac.py`** — SelfSubjectAccessReview trước khi đề xuất, để báo "không đủ quyền" ngay thay vì
    ở dry-run.
