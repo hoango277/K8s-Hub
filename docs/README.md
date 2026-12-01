@@ -10,6 +10,7 @@ Thư mục này là **điểm bắt đầu** khi đọc dự án (người hay A
 | File | Nội dung | Trạng thái |
 |---|---|---|
 | [hien-trang-codebase.md](hien-trang-codebase.md) | Báo cáo hiện trạng, 7 mục | cập nhật sau mỗi thay đổi mã |
+| [ke-hoach/openrouter.md](ke-hoach/openrouter.md) | OpenRouter cho chat/tool Kubernetes, GPT-6 Luna, giới hạn giá và hướng dẫn cấu hình | tích hợp trên nhánh riêng; kiểm API thật với pod giả lập, chưa triển khai cluster |
 | [ke-hoach/rca-groot.md](ke-hoach/rca-groot.md) | RCA kiểu Groot: cơ chế, thiết kế, giai đoạn, đánh giá, nguồn dữ liệu quan sát | đủ 6 giai đoạn; đánh giá 8 kịch bản top-1 8/8 |
 | [ke-hoach/rca-cai-tien.md](ke-hoach/rca-cai-tien.md) | Cải tiến RCA: toàn cụm, đồ thị gọi đa nguồn, thêm nguồn thay đổi, học từ phản hồi, phát hiện bất thường | xong 1–5 (08/10/2026) |
 | [ke-hoach/bao-mat-llm.md](ke-hoach/bao-mat-llm.md) | Bảo mật request cho LLM: chống prompt injection gián tiếp (chat + RCA), bộ đo trước/sau | 0–5, 7 xong (09/10/2026); 6 chờ kubeconfig lab1 |

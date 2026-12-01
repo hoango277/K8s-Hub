@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 30/11/2026 (lần 20). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 01/12/2026 (lần 21, tích hợp OpenRouter trên nhánh `feat/openrouter-provider`). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -64,7 +64,7 @@ K8s-Hub/
 │   ├── migrations/   12 revision Alembic, một head (`7e2a9c4d1b60`), đã áp vào CSDL dev
 │   ├── evals/security/  đo prompt injection gián tiếp: 4 payload tấn công + script + kết quả trước/sau (mục 3.11)
 │   ├── rca_eval/     đánh giá RCA: 8 kịch bản lỗi có nhãn trên namespace rca-lab + baseline chỉ LLM (mục 3.12)
-│   └── tests/unit/   25 file test (460 test, đều xanh khi venv cài đủ requirements)
+│   └── tests/unit/   26 file test (478 test pass sau tích hợp OpenRouter)
 ├── frontend/         Next.js 16 + React 19 + Tailwind v4 + TanStack Query
 │   └── src/          đăng nhập, chat, skills/tools, approvals, chẩn đoán (RCA), người dùng, cấu hình làm thật; giám sát AI xem trên Langfuse (không có trang riêng)
 │       └── components/ui/  bộ component nền theo quy chuẩn UI/UX trong CLAUDE.md
@@ -129,8 +129,8 @@ pipeline duyệt thao tác chưa làm.
 1. **Hai tầng cấu hình chồng lên nhau**: `.env` (cứng, đọc một lần lúc khởi động) + phần người dùng
    đổi trên web (nóng). Kết quả là `settings` — một proxy luôn hỏi lại giá trị mới nhất, nên module
    nào `from app.core.config import settings` cũng không bị cầm object cũ.
-2. **Danh sách trắng những gì đổi được lúc chạy**: tổng cộng 11 trường, trong đó
-   `RUNTIME_EDITABLE_SECRETS` giữ 2 khoá API của các nhà cung cấp LLM (ghi vào được nhưng không bao
+2. **Danh sách trắng những gì đổi được lúc chạy**: tổng cộng 15 trường, trong đó
+   `RUNTIME_EDITABLE_SECRETS` giữ 3 khoá API của các nhà cung cấp LLM (ghi vào được nhưng không bao
    giờ đọc ra). `DATABASE_URL`, `JWT_SECRET` và cả nhóm `LANGFUSE_*` cố tình không nằm trong đó —
    xem mục 3.7 để biết vì sao Langfuse phải là cấu hình khởi động.
 3. **Kiểm tra trước khi áp**: sai một trường thì cả lô bị từ chối và cấu hình đang chạy giữ nguyên.
@@ -147,8 +147,32 @@ pipeline duyệt thao tác chưa làm.
    khoá đã lưu bị bỏ qua kèm cảnh báo, phải nhập lại. Lịch sử không bao giờ chứa giá trị khoá.
    Đã kiểm thật: đổi `LLM_MAX_RETRIES`, khởi động lại backend, giá trị vẫn còn.
 
-Hệ thống chỉ hỗ trợ **hai nhà cung cấp: Groq và Google (Gemini)**. Anthropic đã được gỡ hẳn — đặc tả,
-khoá API, bộ đọc danh sách model và gói `langchain-anthropic`.
+Hệ thống hỗ trợ **ba nhà cung cấp: Groq, Google (Gemini) và OpenRouter**.
+Anthropic trực tiếp đã được gỡ; OpenRouter dùng API tương thích OpenAI qua
+`langchain-openai`. Model mặc định và profile fast cùng là `openai/gpt-6-luna`.
+Key `OPENROUTER_API_KEY` nhập ở Settings hoặc `.env`, được che trong API/lịch sử
+và đi qua cùng cơ chế lưu mã hoá như các key hiện có.
+
+OpenRouter lấy catalog xác thực từ `/api/v1/models/user`: key sai trả lỗi thay vì
+vẫn đọc được danh sách công khai. Chỉ đưa model văn bản có tools và giá trong
+ngưỡng lên bộ chọn. Mỗi request có trần giá mặc định **0,20 USD/triệu token vào,
+1 USD/triệu token ra**, tối đa **2.048 token đầu ra**, tối đa **1 retry**.
+Ba biến `OPENROUTER_MAX_INPUT_PRICE`, `OPENROUTER_MAX_OUTPUT_PRICE`,
+`OPENROUTER_MAX_TOKENS` đọc khi khởi động, chỉ tác động tới OpenRouter. Các giới hạn
+này không thay thế hạn mức tổng của key. SDK nhận giới hạn token trong `extra_body`
+để không tự đổi thành `max_completion_tokens`; bỏ temperature cho dòng OpenAI GPT-5/6
+vì các reasoning model này không quảng cáo hỗ trợ tham số đó.
+
+Đã kiểm API thật ngày 01/12/2026: key hợp lệ và key sai; model mặc định có trong
+catalog; LangGraph → GPT-6 Luna → tool đọc pod **giả lập** → câu trả lời tiếng Việt
+qua SSE (tool start/end và 36 token events). Script opt-in
+`backend/scripts/smoke_openrouter.py` cần `--live`, không truy cập cluster/CSDL và
+không nằm trong pytest. Chưa kiểm OpenRouter trên pod thật do máy này không có
+kubeconfig; chưa merge hay triển khai thay đổi lên lab1. Hướng dẫn ở
+`docs/ke-hoach/openrouter.md`.
+
+Kiểm tra hồi quy cho thay đổi này: **478 test backend pass**, lint backend pass,
+frontend typecheck pass và lint không có lỗi (một cảnh báo ESLint có sẵn).
 
 Đặc tả nhà cung cấp LLM (`ProviderConfig`) là chỗ hấp thụ khác biệt giữa Groq và Google: `param_map`
 ánh xạ tên tham số chuẩn sang tên thật (Gemini gọi `max_tokens` là `max_output_tokens` và `api_key`
@@ -161,7 +185,7 @@ là `google_api_key`, Groq gọi `timeout` là `request_timeout`). Danh mục n�
 chat ở ô chọn model, danh sách lấy thẳng từ API nhà cung cấp, nên giữ thêm một nơi đặt "model đang
 dùng" chỉ tạo ra hai câu trả lời khác nhau cho cùng một câu hỏi. Khi người dùng chưa chọn gì, nhà cung
 cấp mặc định là **cái đầu tiên đã điền khoá API** (`Settings.llm_default_provider()`, thứ tự groq →
-google) với model mặc định trong đặc tả — đúng quy tắc frontend (`use-models.ts`) đang
+google → openrouter) với model mặc định trong đặc tả — đúng quy tắc frontend (`use-models.ts`) đang
 dùng, nên hai phía luôn khớp. Trước đây `LLM_PROVIDER` có thể trỏ vào một nhà cung cấp chưa có khoá
 và hệ thống vỡ ngay câu chat đầu tiên; giờ trường hợp đó không xảy ra được nữa. Biến cũ còn sót trong
 `.env` bị bỏ qua, không gây lỗi.

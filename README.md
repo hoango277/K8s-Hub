@@ -25,6 +25,11 @@ B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của
 
 **Backend** — FastAPI · LangGraph · Groq + Google Gemini · MCP · PostgreSQL + pgvector · Redis · kubernetes-asyncio · Langfuse
 
+**OpenRouter** — thêm key ở Settings → API keys, rồi chọn `openrouter` và
+`openai/gpt-6-luna` trong chat để hỏi về pod/logs bằng ngôn ngữ tự nhiên.
+Dùng lại tools và luồng phê duyệt hiện có. Hướng dẫn cấu hình, giới hạn giá và
+kiểm thử: [OpenRouter](docs/ke-hoach/openrouter.md).
+
 **Frontend** — Next.js 15 · TypeScript · Tailwind v4 · shadcn/ui · assistant-ui · TanStack Query · Zustand
 
 ## Chạy local
