@@ -186,8 +186,8 @@ spec:
           }
           container('yq') {
             sh '''
-              yq -i '.backend.image.tag = strenv(IMAGE_TAG) | .frontend.image.tag = strenv(IMAGE_TAG)' \
-                "gitops/$VALUES_FILE"
+              # One tag for both images (chart 0.2.0: image.repository + image.tag).
+              yq -i '.image.tag = strenv(IMAGE_TAG)' "gitops/$VALUES_FILE"
             '''
           }
           container('git') {

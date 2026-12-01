@@ -25,7 +25,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | Đọc trace ứng dụng trên cụm (Grafana Tempo) | **Chạy được đầu-cuối**: 3 công cụ cho trợ lý, đã thử với Tempo thật trên lab1 |
 | RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 112 luật, PageRank + **học trọng số từ phản hồi**, AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
-| Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
+| Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Bản triển khai trên cụm (values lab1 ở repo GitOps) **chuyển sang Langfuse Cloud EU** (30/11/2026) cho nhẹ lab1. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
 | Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Viết xong, kiểm cục bộ** (30/11/2026), phần triển khai ở repo riêng **`hoango277/K8s-Hub-Gitops`** (đã push): 2 image build được bằng Docker và bằng kaniko như Jenkins, 460 test pass trong container Linux, chạy thử 2 container nối nhau, Helm chart `lint` + kubeconform 37/37 hợp lệ. **Chưa cài lên lab1** — kubeconfig hiện không khớp CA của cụm; mọi bước ghi lên cụm/Jenkins là của người dùng (mục 5) |
 | Audit log, đo lường chất lượng | Bảng `approvals` là nhật ký mọi thay đổi cụm (ai đề xuất, ai duyệt, kết quả, trạng thái trước khi chạy, hoàn tác), xem ở trang Approvals. Đo lường chất lượng (tỉ lệ duyệt, chấm điểm) **không làm** — bỏ cùng trang AI observability; `db/models/audit_log.py` vẫn là khung |
 | Đăng nhập, phân quyền (JWT, 3 vai trò) | **Chạy được đầu-cuối** (backend + frontend), đã kiểm qua HTTP thật |
@@ -532,7 +532,19 @@ Hai cái bẫy đã vấp khi bật:
 - **`LANGFUSE_BASE_URL` từng bị bỏ qua.** SDK mới đổi tên `LANGFUSE_HOST` → `LANGFUSE_BASE_URL`, còn
   mã chỉ đọc tên cũ nên trace bị gửi về `localhost:3001`. Nay `config.py` nhận cả hai tên.
 
-Máy chủ chạy **Langfuse v4 ở chế độ `events_only`**: các API đọc cũ (`/api/public/traces`,
+**Chuyển sang Langfuse Cloud (30/11/2026).** Langfuse tự cài (web, worker, ClickHouse, Redis, MinIO —
+riêng ClickHouse tài liệu Langfuse ghi tối thiểu 2 CPU / 8 GiB) quá nặng cho lab1, nên người dùng chọn
+gói Hobby miễn phí của Langfuse Cloud (50k units/tháng, xem được 30 ngày, 2 người dùng). **Không sửa
+mã**: `environments/lab1/values.yaml` (repo GitOps, commit `93fa89d`) đặt `LANGFUSE_HOST=
+https://cloud.langfuse.com` + `LANGFUSE_PUBLIC_KEY` (chỉ định danh project); `LANGFUSE_SECRET_KEY`
+nằm ở `backend.secretEnv` cùng file — người dùng chuyển repo GitOps sang private rồi chọn giữ khoá trong
+Git (commit `bc51a62`); chart render nó thành Secret `k8s-hub-backend-env`, không phải ConfigMap, và
+AppProject nay cho phép kind Secret. Repo private nên Argo CD cần token đọc repo. Đã kiểm cặp khoá: vùng EU trả 200, US/JP trả 401. Chưa có trace thật
+từ pod (backend chưa chạy trên cụm). `.env` ở máy dev vẫn trỏ `lab1:30400` cho tới khi đổi; gỡ Langfuse
+tự cài khỏi lab1 sau khi thấy trace lên cloud. Đánh đổi: trace (câu hỏi, kết quả tool đã che bí mật) ra
+dịch vụ ngoài — cùng dữ liệu vốn đã gửi Groq/Gemini.
+
+Máy chủ tự cài chạy **Langfuse v4 ở chế độ `events_only`**: các API đọc cũ (`/api/public/traces`,
 `/observations`, `/metrics/daily`, `/sessions`) trả 404. Muốn đọc dữ liệu bằng API (ví dụ cho
 `impact.py` sau này) phải dùng `/api/public/v2/observations?traceId=...`.
 
@@ -1118,7 +1130,7 @@ Những gì cụm `lab1` đang có, và chỗ nào còn hụt:
 | Grafana | `monitoring/kps-grafana` | Có — `http://lab1:30300` |
 | Tempo v3.0.3 | `tempo/tempo-nodeport` | **Có** — truy vấn `http://lab1:30200`, nhận OTLP ở `30317` (gRPC) / `30318` (HTTP). Chưa có app nào gửi trace thật |
 | Loki 3.7.8 | `loki/loki-gateway-nodeport` | **Có** — `http://lab1:31100` (API dưới `/loki/api/v1/...`; `/ready` không qua gateway nên trả 404). Alloy đã gom log mọi pod |
-| Langfuse | đã triển khai (v4.38) | **Có** — `http://lab1:30400`, đã nhận trace thật |
+| Langfuse | đã triển khai (v4.38); bản triển khai app trỏ Langfuse Cloud từ 30/11/2026 | **Có** — `http://lab1:30400`, đã nhận trace thật; gỡ sau khi cloud nhận trace (mục 3.7) |
 | Redis | *chưa có* (cái đang chạy là của Argo CD) | — |
 
 Prometheus trên lab1 **tắt cả remote write lẫn OTLP receiver** (`/api/v1/status/flags`), nên không
@@ -1165,14 +1177,22 @@ vòng lặp build); quay lại bản cũ = `git revert` commit đổi tag ở re
   `next.config.ts` (Dockerfile cũ copy `.next/standalone` mà config chưa bật — build sẽ hỏng), thêm
   `.dockerignore` để không chép `node_modules` của Windows, chạy uid 1000. Cỡ: backend 569 MB,
   frontend 311 MB.
-- **Helm chart** `charts/k8s-hub` (repo GitOps): backend 1 replica `strategy: Recreate` (hai pod chồng nhau sẽ
-  đánh dấu run RCA của nhau là thất bại), ConfigMap + Secret có sẵn qua `existingSecret` (Secret không
-  bao giờ vào Git; mẫu khoá ở `secrets.example.env` của repo GitOps), Job `alembic upgrade head` là hook
-  pre-install/pre-upgrade (Argo CD chạy thành PreSync), ServiceAccount `k8s-hub-backend` (đúng tên
-  sandbox đã cấp `pods/exec`), RBAC đọc = ClusterRole `view` + bổ sung (nodes, PV, StorageClass, RBAC, CRD,
-  metrics, `list secrets` cho metadata — tắt được), RBAC ghi chỉ khi không `read_only`, gói được về
-  từng namespace bằng `rbac.write.namespaces`. Frontend NodePort 30800, ServiceMonitor (`release: kps`)
-  chỉ render khi cụm có CRD, Ingress tuỳ chọn. Mọi container non-root, root filesystem chỉ đọc.
+- **Helm chart** `charts/k8s-hub` (repo GitOps) — **viết lại gọn (bản 0.2.0, 01/12/2026)** theo yêu cầu
+  người dùng: 4 template thay cho 13 file (bỏ `_helpers.tpl`, NOTES, Ingress, imagePullSecrets, các núm
+  replica/nodeSelector/tolerations/RoleBinding theo namespace…), 400 dòng thay cho ~870. **Mọi cấu hình nằm
+  ở một file** `environments/lab1/values.yaml` (`values.yaml` của chart chỉ liệt kê khoá rỗng); một tag
+  chung `image.tag` cho cả hai image. `backend.yaml`: ServiceAccount `k8s-hub-backend` (đúng tên sandbox đã
+  cấp `pods/exec`), ConfigMap từ `backend.env`, Secret `k8s-hub-backend-env` từ `backend.secretEnv`,
+  Deployment 1 replica `Recreate` (hai pod chồng nhau sẽ đánh dấu run RCA của nhau là thất bại), nạp env
+  theo thứ tự ConfigMap → Secret chart → `k8s-hub-secrets` (Secret tay thắng), checksum toàn bộ
+  `.Values.backend` để đổi cấu hình là pod khởi động lại, Service, ServiceMonitor (`release: kps`).
+  `migrate-job.yaml`: `alembic upgrade head` là hook pre-install/pre-upgrade (Argo CD chạy thành PreSync).
+  `rbac.yaml`: ClusterRole `view` + một ClusterRole của app (đọc thứ `view` bỏ sót, `list secrets` cho
+  metadata, ghi cho thay đổi đã duyệt; không bao giờ ghi Secret hay xoá namespace), luôn toàn cụm.
+  `frontend.yaml`: Deployment + NodePort 30800. Thiếu `image.tag` thì render báo lỗi rõ thay vì
+  `ImagePullBackOff`. Mọi container non-root, root filesystem chỉ đọc. Đã kiểm: `helm lint` (có và không
+  có values lab1), kubeconform 11/11 hợp lệ (ServiceMonitor bỏ qua vì CRD), `yq` của Jenkins trên file
+  mới chỉ đổi 1 dòng.
 - **`Jenkinsfile`**: agent là pod Kubernetes (python, node, 2 kaniko, yq, git); test backend ∥ frontend;
   chỉ `main` build/đẩy image và đổi tag; credential Jenkins `k8shub-cicd` (một token GitHub dùng cho cả GHCR lẫn push repo GitOps, đặt qua
   `REGISTRY_CREDS`/`GITOPS_CREDS` để tách ra được);
@@ -1190,9 +1210,16 @@ ruff + 460 test pass trong `python:3.14-slim`; chạy 2 container nối nhau: `/
 `helm lint`; kubeconform 37/37 hợp lệ (chart ở 2 bộ values, Argo CD, sandbox — có schema CRD của Argo CD
 và Prometheus Operator); lệnh `yq` đổi tag chỉ sửa 2 dòng; đoạn đăng nhập registry chạy được trong
 busybox của kaniko; mọi image ghim trong Jenkinsfile đều tồn tại; Jenkinsfile parse được bằng Groovy; **giả lập bước đổi tag**
-bằng `alpine/git` + `yq` trên bản sao repo GitOps — commit chỉ sửa 2 dòng `tag:`, thông điệp có link
-commit app và build; kubeconform lại trên repo GitOps 23/23 hợp lệ. **Chưa chạy:** Jenkinsfile trên Jenkins
-thật (chưa có credential), đồng bộ Argo CD, Job migration với CSDL thật.
+bằng `alpine/git` + `yq` trên bản sao repo GitOps — commit chỉ sửa dòng tag (chart 0.1; từ 0.2 là 1 dòng `image.tag`), thông điệp có link
+commit app và build; kubeconform lại trên repo GitOps 23/23 hợp lệ.
+
+**Jenkins thật đã chạy (01/12/2026), build `k8shub/main #1`:** job Multibranch nguồn Git, chỉ nhánh
+`main`, credential `k8shub-cicd`. Test, kaniko build + đẩy 2 image `:0d9f08a` lên GHCR, và commit
+`627f40d` (`ci: deploy k8s-hub 0d9f08a to lab1`, tác giả `k8s-hub-ci`, chỉ sửa 2 dòng `tag:`) đẩy vào
+repo GitOps — đều chạy được. Build vẫn báo FAILURE vì bước `junit` ở `post` không có: Jenkins trên lab1
+chưa cài plugin JUnit (danh sách plugin cần có ở `deploy/README.md` đã ghi). Package GHCR mới đẩy đang
+private (lấy token kéo ẩn danh trả 401) — phải chuyển Public, không thì cụm `ImagePullBackOff`.
+**Chưa chạy:** đồng bộ Argo CD, Job migration với CSDL thật.
 
 **Truy cập lab1 từ máy dev (30/11/2026):** `~/.kube/lab1.yaml` báo `x509: certificate signed by unknown
 authority` (CA của cụm đã đổi — cụm có vẻ được dựng lại hoặc xoay chứng chỉ), và tên `lab1` không còn

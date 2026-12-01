@@ -57,7 +57,8 @@ or give the cluster a pull secret (K8s-Hub-Gitops README, step 1).
   then regenerate `backend/requirements.lock` (command in its header) — CI and the image install
   from it.
 - **New folder the backend reads at runtime**: add a `COPY` to `backend/Dockerfile`.
-- **New setting**: add it to `backend.config` (non-secret) or `secrets.example.env` (secret) in
+- **New setting**: add it to `backend.env` in `environments/lab1/values.yaml` (non-secret) or
+  `secrets.example.env` (secret) in
   K8s-Hub-Gitops — `.env` never goes into the image.
 
 Build and run them locally:
