@@ -58,13 +58,17 @@ Jenkins test → build image bằng kaniko → commit tag mới vào repo GitOps
 Đừng chép chart/manifest triển khai trở lại repo này — hai bản sẽ lệch nhau.
 
 - Secret của app **không bao giờ vào Git**: chart chỉ trỏ `existingSecret`; khoá mới
-  thì thêm vào `secrets.example.env` của repo GitOps.
+  thì thêm vào `secrets.example.env` của repo GitOps. **Ngoại lệ duy nhất** (người dùng
+  quyết định 30/11/2026, repo GitOps đã chuyển private): `LANGFUSE_SECRET_KEY` nằm ở
+  `backend.secretEnv` trong `environments/lab1/values.yaml`, chart render thành Secret
+  `k8s-hub-backend-env` (không bao giờ ConfigMap). Repo mà public lại thì xoay khoá trước.
 - Thêm/nâng phụ thuộc Python: sửa `requirements.txt` (+ `pyproject.toml`), chạy test,
   rồi **sinh lại `backend/requirements.lock`** — image và CI cài theo file đó.
 - Backend giữ **1 replica, `Recreate`** (RCA chạy trong tiến trình). Thêm thư mục mà
   backend đọc lúc chạy thì nhớ `COPY` trong `backend/Dockerfile` (từng quên `skills/`).
-- Biến môi trường mới của backend: thêm vào `backend.config` (không bí mật) hoặc
-  `secrets.example.env` (bí mật) — `.env` không có trong image.
+- Biến môi trường mới của backend: thêm vào `backend.env` trong
+  `environments/lab1/values.yaml` của repo GitOps (không bí mật; file cấu hình duy nhất)
+  hoặc `secrets.example.env` (bí mật) — `.env` không có trong image.
 
 ## Ba cái bẫy hay mất thời gian
 

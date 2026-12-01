@@ -9,19 +9,19 @@ CI/CD", rồi "push gitops lên `hoango277/K8s-Hub-Gitops`". Đây là **kế ho
 | Hạng mục | Trạng thái |
 |---|---|
 | 1. Dockerfile backend + frontend (chạy non-root, Next.js `standalone`, khoá phiên bản phụ thuộc cho image) | **Xong** (30/11/2026) — `requirements.lock` lấy từ venv dev (resolve mới kéo `langfuse 5.x` chưa thử) |
-| 2. Helm chart `charts/k8s-hub` (backend, frontend, RBAC, Job migration, ServiceMonitor) + `environments/lab1/values.yaml` | **Xong** — nằm ở repo GitOps |
+| 2. Helm chart `charts/k8s-hub` (backend, frontend, RBAC, Job migration, ServiceMonitor) + `environments/lab1/values.yaml` | **Xong** — nằm ở repo GitOps; viết lại gọn thành bản 0.2.0 (01/12/2026): 4 template, mọi cấu hình ở `environments/lab1/values.yaml`, một `image.tag` |
 | 3. `Jenkinsfile` (test → build image bằng kaniko → đẩy registry → commit tag vào repo GitOps) | **Xong** — chưa chạy trên Jenkins thật; bước đổi tag đã chạy giả lập với đúng image và lệnh |
 | 4. Argo CD: `AppProject` + `Application` cho app và sandbox | **Xong** — chưa apply |
 | 5. Kiểm tra cục bộ: build 2 image, chạy test trong container, chạy thử 2 container, `helm lint`/`template`, kiểm schema | **Xong** — Docker + kaniko build được, 460 test pass trên Linux, kubeconform hợp lệ hết |
 | 6. Tách repo GitOps `hoango277/K8s-Hub-Gitops` (chart, values, sandbox, Argo CD) và đẩy lên GitHub | **Xong** (30/11/2026) — commit `07233e2`; bản clone ở `D:/SCHOOL/K8s-Hub-Gitops` |
-| 7. Cài lên lab1 (tạo Secret, credential Jenkins, apply Argo CD) | **Chờ người dùng** — kubeconfig `lab1.yaml` hiện không khớp CA của cụm, và mọi thao tác ghi lên cụm cần người dùng đồng ý |
+| 7. Cài lên lab1 (tạo Secret, credential Jenkins, apply Argo CD) | **Đang làm** — Jenkins xong: build `main #1` (01/12/2026) đẩy 2 image và commit tag `0d9f08a` vào repo GitOps (còn thiếu plugin JUnit). Còn: package GHCR Public, Secret + CSDL, token đọc repo cho Argo CD, apply `argocd/` |
 
 ## Hai repo
 
 | Repo | Chứa | Ai sửa |
 |---|---|---|
 | `hoango277/K8s-Hub` (app) | mã, `backend/Dockerfile`, `frontend/Dockerfile`, `Jenkinsfile`, `backend/requirements.lock` | lập trình viên |
-| `hoango277/K8s-Hub-Gitops` | `charts/k8s-hub/`, `environments/lab1/values.yaml`, `sandbox/sandbox.yaml`, `argocd/`, `secrets.example.env` | Jenkins (chỉ 2 dòng tag) và người đổi cấu hình triển khai |
+| `hoango277/K8s-Hub-Gitops` | `charts/k8s-hub/`, `environments/lab1/values.yaml`, `sandbox/sandbox.yaml`, `argocd/`, `secrets.example.env` | Jenkins (chỉ dòng `image.tag`) và người đổi cấu hình triển khai |
 
 Vì sao tách (thay vì để chart trong `deploy/` của repo app như bản đầu):
 - **Không có vòng lặp build**: commit đổi tag của CI nằm ở repo khác, nên repo app không cần `[ci skip]`.
@@ -76,11 +76,31 @@ Jenkins **không bao giờ** `kubectl apply` lên cụm. Thứ duy nhất nó gh
 
 ## 2. Helm chart (repo GitOps, `charts/k8s-hub`)
 
+**Bản 0.2.0 (01/12/2026) — viết lại cho dễ đọc**, theo yêu cầu người dùng ("khó hiểu, nhiều cấu hình
+thừa"). Nguyên tắc: một cụm, một môi trường, nên bỏ mọi núm chỉ chart dùng chung mới cần.
+
+- **4 template**, mỗi file đọc từ trên xuống là hiểu: `backend.yaml` (ServiceAccount, ConfigMap, Secret,
+  Deployment, Service, ServiceMonitor), `frontend.yaml`, `migrate-job.yaml`, `rbac.yaml`. Không còn
+  `_helpers.tpl`: tên là `{{ .Release.Name }}-backend`, nhãn chỉ `app: <tên>`.
+- **Một chỗ cấu hình**: `environments/lab1/values.yaml` gồm `image` (repository + một `tag` chung, Jenkins
+  ghi), `frontend.nodePort`, `backend.existingSecret`/`env`/`secretEnv`, `serviceMonitor`. `values.yaml`
+  của chart chỉ liệt kê khoá rỗng.
+- **Bỏ**: nameOverride/fullnameOverride, imagePullSecrets (package GHCR để public), pullPolicy, số replica
+  (cố định 1), nodeSelector/tolerations/affinity, podAnnotations, extraEnv, Ingress, NOTES.txt, RoleBinding
+  theo namespace, núm tắt `list secrets`, núm cho xoá namespace (không bao giờ cấp), kiểm CRD của
+  ServiceMonitor (bật/tắt bằng `serviceMonitor.enabled`). Tài nguyên CPU/RAM ghi thẳng trong template.
+- `backend.env` render mọi giá trị thành chuỗi; danh sách viết sẵn dạng JSON (`CORS_ORIGINS:
+  '["http://lab1:30800"]'`) thay vì logic đổi list sang JSON trong template.
+- Thiếu `image.tag` → `required` báo "run the Jenkins job on main first" thay vì pod `ImagePullBackOff`.
+- Đổi đường tag kéo theo Jenkinsfile: `yq -i '.image.tag = strenv(IMAGE_TAG)'`.
+
+Bảng dưới là thiết kế bản 0.1 (giữ để biết lý do của từng thành phần; phần "tuỳ chọn" đã bỏ ở 0.2.0):
+
 | Thành phần | Ghi chú |
 |---|---|
 | Backend Deployment | **1 replica, `strategy: Recreate`**: RCA chạy trong tiến trình và lúc khởi động backend đánh dấu run đang chạy là thất bại, nên hai pod chồng nhau khi rolling update sẽ giết run của nhau. Bộ quét RCA và kho skill cũng giữ trạng thái trong bộ nhớ |
 | ConfigMap | biến không bí mật: URL Prometheus/Loki/Tempo/Langfuse theo DNS nội bộ, `LOG_FORMAT=json`, `K8S_EXECUTION_MODE`, sandbox… Đổi ConfigMap → checksum đổi → pod khởi động lại |
-| Secret | **không nằm trong Git**: chart chỉ tham chiếu `existingSecret` (lab1: `k8s-hub-secrets`), tạo bằng `kubectl create secret … --from-env-file`. Thiếu tên → `helm template` báo lỗi rõ |
+| Secret | **không nằm trong Git**: chart chỉ tham chiếu `existingSecret` (lab1: `k8s-hub-secrets`), tạo bằng `kubectl create secret … --from-env-file`. Thiếu tên → `helm template` báo lỗi rõ. Ngoại lệ (30/11/2026, người dùng chọn, repo GitOps private): `backend.secretEnv` giữ `LANGFUSE_SECRET_KEY` trong Git, render thành Secret riêng của chart `k8s-hub-backend-env` — không vào ConfigMap vì ClusterRole `view` và diff của Argo CD hiện rõ ConfigMap; nạp trước `existingSecret` nên khoá trong Secret tay vẫn thắng |
 | Job migration | hook `pre-install,pre-upgrade` (Argo CD hiểu là PreSync), chạy `alembic upgrade head` trước khi pod mới lên |
 | ServiceAccount `k8s-hub-backend` | đúng tên mà `sandbox/sandbox.yaml` đã cấp quyền `pods/exec` |
 | RBAC đọc | ClusterRole `view` có sẵn (không có Secret) + ClusterRole bổ sung: nodes, PV, StorageClass, IngressClass, RBAC, CRD, metrics. Tuỳ chọn `secretMetadata`: quyền `list secrets` cho RCA đọc metadata — RBAC không giới hạn được chỉ metadata, giới hạn nằm ở mã (`list_secret_metadata`) |
