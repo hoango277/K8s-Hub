@@ -35,6 +35,7 @@ langchain-core>=0.3.20
 langchain>=1.0
 langchain-groq>=0.2.3
 langchain-google-genai>=2.0.8
+langchain-openai>=1.0,<2
 # MCP client for external tool servers (added by engineers, see app/modules/tools/mcp_client.py)
 mcp>=2.2
 # RCA: groups error log lines into templates ("connection refused to <*>"), app/modules/rca/detectors/logs.py

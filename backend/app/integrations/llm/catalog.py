@@ -22,6 +22,7 @@ filtering by name is a stopgap that breaks as soon as a new model ships.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from typing import Any
 
@@ -164,9 +165,44 @@ def _parse_google(data: dict[str, Any]) -> list[ModelInfo]:
     return out
 
 
+def _parse_openrouter(data: dict[str, Any]) -> list[ModelInfo]:
+    """Only text chat models that can invoke this application's tools."""
+    eligible = []
+    for model in data.get("data") or []:
+        if not isinstance(model, dict):
+            continue
+        architecture = model.get("architecture") or {}
+        if not isinstance(architecture, dict):
+            continue
+        if "text" not in (architecture.get("input_modalities") or []):
+            continue
+        if "text" not in (architecture.get("output_modalities") or []):
+            continue
+        if "tools" not in (model.get("supported_parameters") or []):
+            continue
+        eligible.append(model)
+    return _parse_openai({"data": eligible})
+
+
+def _within_openrouter_budget(model: dict[str, Any], input_cap: float, output_cap: float) -> bool:
+    """Catalog prices are USD/token; routing caps are USD/million tokens."""
+    pricing = model.get("pricing")
+    if not isinstance(pricing, dict):
+        return False
+    try:
+        values = [float(pricing[k]) * 1_000_000 for k in ("prompt", "completion")]
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return False
+    return all(
+        math.isfinite(value) and 0 <= value <= cap
+        for value, cap in zip(values, (input_cap, output_cap), strict=True)
+    )
+
+
 _PARSERS = {
     "openai": _parse_openai,
     "google": _parse_google,
+    "openrouter": _parse_openrouter,
 }
 
 
@@ -244,7 +280,15 @@ async def list_models(provider: str | None = None, *, refresh: bool = False) -> 
             )
 
         parse = _PARSERS.get(spec.models_style, _parse_openai)
-        models = parse(resp.json())
+        data = resp.json()
+        if spec.models_style == "openrouter":
+            data = {"data": [
+                m for m in data.get("data") or []
+                if isinstance(m, dict) and _within_openrouter_budget(
+                    m, config.OPENROUTER_MAX_INPUT_PRICE, config.OPENROUTER_MAX_OUTPUT_PRICE,
+                )
+            ]}
+        models = parse(data)
 
     except Exception as exc:
         logger.warning("Could not list models for %s: %s", name, exc)

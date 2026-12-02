@@ -77,12 +77,13 @@ class ProviderConfig(BaseModel):
         default="",
         description="Model listing API. Leave empty to only use the models declared here.",
     )
-    models_style: Literal["openai", "google"] = Field(
+    models_style: Literal["openai", "google", "openrouter"] = Field(
         default="openai",
         description=(
             "Response shape and auth scheme of the model listing API. "
             "'openai' (Groq and compatible APIs): Bearer token, results under 'data'. "
             "'google': API key as a query param, results under 'models'."
+            " 'openrouter': authenticated catalog with modalities, tools and price metadata."
         ),
     )
 
@@ -153,6 +154,32 @@ DEFAULT_LLM_PROVIDERS: dict[str, ProviderConfig] = {
             "Very large context window, a good fit for RCA which needs lots of logs. "
             "Errors out if a message has empty content."
         ),
+    ),
+    "openrouter": ProviderConfig(
+        package="langchain-openai",
+        module="langchain_openai",
+        class_name="ChatOpenAI",
+        api_key_field="OPENROUTER_API_KEY",
+        # The public /models endpoint does not validate an API key. Use the
+        # authenticated catalog so Settings -> Test really checks credentials.
+        models_url="https://openrouter.ai/api/v1/models/user",
+        models_style="openrouter",
+        model="openai/gpt-6-luna",
+        fast_model="openai/gpt-6-luna",
+        param_map={
+            "api_key": "api_key",
+            "model": "model",
+            "temperature": "temperature",
+            "max_tokens": "max_tokens",
+            "timeout": "timeout",
+            "max_retries": "max_retries",
+        },
+        extra={
+            "base_url": "https://openrouter.ai/api/v1",
+            "use_responses_api": False,
+            "default_headers": {"X-OpenRouter-Title": "K8s Hub"},
+        },
+        notes="OpenRouter text models with tools. Per-request price and output limits apply.",
     ),
 }
 
@@ -227,6 +254,11 @@ class Settings(BaseSettings):
     # Field names must match the provider's `api_key_field`.
     GROQ_API_KEY: str = Field(default="", description="Groq API key")
     GOOGLE_API_KEY: str = Field(default="", description="Google AI Studio API key")
+    OPENROUTER_API_KEY: str = Field(default="", repr=False, description="OpenRouter API key")
+    # Startup-only limits for this provider; no effect on Groq/Google.
+    OPENROUTER_MAX_INPUT_PRICE: float = Field(default=0.20, ge=0, allow_inf_nan=False)
+    OPENROUTER_MAX_OUTPUT_PRICE: float = Field(default=1.0, ge=0, allow_inf_nan=False)
+    OPENROUTER_MAX_TOKENS: int = Field(default=2048, gt=0, le=32768)
 
     # --- Kubernetes ---
     # No KUBECONFIG / K8S_IN_CLUSTER setting: the Kubernetes client finds its
@@ -455,6 +487,7 @@ RUNTIME_EDITABLE_SECRETS: frozenset[str] = frozenset(
     {
         "GROQ_API_KEY",
         "GOOGLE_API_KEY",
+        "OPENROUTER_API_KEY",
     }
 )
 

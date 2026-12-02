@@ -133,6 +133,12 @@ export const FIELDS: Record<string, FieldMeta> = {
     control: "apikey",
     provider: { id: "google", name: "Google Gemini", keysUrl: "https://aistudio.google.com/apikey" },
   },
+  OPENROUTER_API_KEY: {
+    label: "OpenRouter",
+    section: "keys",
+    control: "apikey",
+    provider: { id: "openrouter", name: "OpenRouter", keysUrl: "https://openrouter.ai/settings/keys" },
+  },
   K8S_EXECUTION_MODE: {
     label: "Execution mode",
     section: "cluster",

@@ -99,6 +99,27 @@ def build_params(
 
     kwargs.update(spec.extra)
     kwargs.update(_reasoning_params(spec.module, str(canonical["model"])))
+    if provider == "openrouter":
+        # Applied to every selected model, including explicit model overrides.
+        # Endpoint failover stays within the selected model and these prices.
+        # ChatOpenAI rewrites max_tokens -> max_completion_tokens. OpenRouter
+        # normalizes its own max_tokens across vendors, so pass that in extra_body.
+        kwargs["max_tokens"] = None
+        kwargs["max_retries"] = min(canonical["max_retries"], 1)
+        kwargs["extra_body"] = {
+            "max_tokens": min(canonical["max_tokens"], config.OPENROUTER_MAX_TOKENS),
+            "provider": {
+                "sort": "price",
+                "require_parameters": True,
+                "max_price": {
+                    "prompt": config.OPENROUTER_MAX_INPUT_PRICE,
+                    "completion": config.OPENROUTER_MAX_OUTPUT_PRICE,
+                },
+            },
+        }
+        if str(canonical["model"]).startswith(("openai/gpt-5", "openai/gpt-6")):
+            # These reasoning models do not advertise temperature support.
+            kwargs["temperature"] = None
     return kwargs
 
 

@@ -82,10 +82,10 @@ def fake_settings(spec: ProviderConfig = FAKE_SPEC, **kwargs: Any) -> Settings:
 
 
 def test_has_all_providers() -> None:
-    assert set(C.DEFAULT_LLM_PROVIDERS) == {"groq", "google"}
+    assert set(C.DEFAULT_LLM_PROVIDERS) == {"groq", "google", "openrouter"}
 
 
-@pytest.mark.parametrize("name", ["groq", "google"])
+@pytest.mark.parametrize("name", ["groq", "google", "openrouter"])
 def test_each_provider_is_fully_declared(name: str) -> None:
     spec = C.DEFAULT_LLM_PROVIDERS[name]
     assert spec.model, f"{name} is missing a default model"
@@ -192,12 +192,13 @@ def test_error_when_param_map_has_unknown_key(fake_module: Any) -> None:
 
 
 def _cfg(**keys: str) -> Settings:
-    base = {"GROQ_API_KEY": "", "GOOGLE_API_KEY": ""}
+    base = {"GROQ_API_KEY": "", "GOOGLE_API_KEY": "", "OPENROUTER_API_KEY": ""}
     base.update(keys)
     return Settings(_env_file=None, **base)
 
 
 def test_default_is_first_provider_with_a_key() -> None:
+    assert _cfg(OPENROUTER_API_KEY="k").llm_default_provider() == "openrouter"
     assert _cfg(GOOGLE_API_KEY="k").llm_default_provider() == "google"
     assert _cfg(GROQ_API_KEY="k", GOOGLE_API_KEY="k").llm_default_provider() == "groq"
 
@@ -459,7 +460,7 @@ def test_model_is_reused_between_calls(fake_module: Any, monkeypatch: pytest.Mon
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["groq", "google"])
+@pytest.mark.parametrize("name", ["groq", "google", "openrouter"])
 def test_param_map_matches_real_class(name: str) -> None:
     """param_map must match the real parameter names of the LangChain class.
 
@@ -485,6 +486,6 @@ def test_param_map_matches_real_class(name: str) -> None:
     assert not wrong, f"{spec.class_name} does not accept parameters: {wrong}"
 
     cfg = Settings(
-        _env_file=None, GROQ_API_KEY="x", GOOGLE_API_KEY="x"
+        _env_file=None, GROQ_API_KEY="x", GOOGLE_API_KEY="x", OPENROUTER_API_KEY="x"
     )
     cls(**build_params(cfg, name))  # only building it for real proves it's right
