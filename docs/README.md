@@ -19,6 +19,7 @@ Thư mục này là **điểm bắt đầu** khi đọc dự án (người hay A
 | [ke-hoach/noi-rca-chat-skills.md](ke-hoach/noi-rca-chat-skills.md) | Nối RCA với Chat và Skills: "Ask in chat" có ngữ cảnh, tool `get_diagnosis`, skill gợi ý theo loại sự kiện | xong (10/11/2026) |
 | [ke-hoach/hoan-tac-thay-doi.md](ke-hoach/hoan-tac-thay-doi.md) | Hoàn tác thay đổi đã chạy: lưu trạng thái trước, đề xuất ngược qua phê duyệt | xong, đã chạy thật trên lab1 (10/11/2026) |
 | [ke-hoach/ci-cd.md](ke-hoach/ci-cd.md) | Đóng gói + CI/CD: Dockerfile, Jenkinsfile (kaniko) ở repo này; Helm chart + Argo CD ở repo [K8s-Hub-Gitops](https://github.com/hoango277/K8s-Hub-Gitops) — luồng GitOps lên lab1 | xong cả 7; app chạy trên lab1 qua Argo CD (01–02/12/2026), frontend `http://lab1:30800` |
+| [ke-hoach/rca-tu-de-xuat-sua.md](ke-hoach/rca-tu-de-xuat-sua.md) | RCA tự đề xuất bản sửa AI chọn sau báo cáo; người dùng chỉ còn duyệt | mã xong (06/12/2026), chưa thử trên lab1 |
 | [rca-tong-ket.md](rca-tong-ket.md) | Tổng kết RCA: kết quả 8 kịch bản, so sánh k8sgpt / agent LLM / Groot…, hạn chế, hướng cải thiện | 07/10/2026 |
 | `ke-hoach-*.xlsx` | Kế hoạch đồ án/backend 8 tuần (tháng 9/2026) | tham khảo, có thể lạc hậu |
 

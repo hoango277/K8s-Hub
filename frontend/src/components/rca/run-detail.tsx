@@ -211,6 +211,7 @@ function Loaded({ run }: { run: RcaRun }) {
                   focused={rank}
                   onFocus={focusCause}
                   runId={run.id}
+                  approvalId={run.approval_id}
                   canJudge={canJudge}
                 />
               </section>

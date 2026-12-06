@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
+import { useApproval } from "@/hooks/use-approvals";
 import { useAskInChat } from "@/hooks/use-ask-in-chat";
 import { useHypothesisFeedback } from "@/hooks/use-rca";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export function Hypotheses({
   focused,
   onFocus,
   runId,
+  approvalId,
   canJudge,
 }: {
   hypotheses: RcaHypothesis[];
@@ -49,12 +51,23 @@ export function Hypotheses({
   focused: number | null;
   onFocus: (rank: number) => void;
   runId: string;
+  /** The run's approval (the AI's or a hand-proposed fix), shown in the AI summary. */
+  approvalId: string | null;
   /** Engineers and admins: their judgement trains the ranking (backend/app/modules/rca/learning.py). */
   canJudge: boolean;
 }) {
   const verdicts = new Map((report?.verdicts ?? []).map((v) => [v.rank, v]));
   const chosen = report?.root_cause_rank ?? null;
   const fixes = fixesByRank(hypotheses, report?.fix_candidates ?? []);
+  // Same query as the approval card, so no extra request. Rejected or expired: propose again by hand.
+  const approval = useApproval(approvalId).data;
+  const auto = report?.auto_fix;
+  const queuedFix =
+    auto?.status === "proposed" &&
+    auto.approval_id === approvalId &&
+    ["pending", "executing", "executed"].includes(approval?.status ?? "pending")
+      ? auto.fix_id
+      : null;
   return (
     <ol className="space-y-3">
       {hypotheses.map((h) => {
@@ -133,7 +146,12 @@ export function Hypotheses({
                     .filter((f) => f.proposable)
                     .map((f) => (
                       <div key={f.id} className="mt-2">
-                        <FixRow runId={runId} fix={f} aiPick={report?.fix?.id === f.id} />
+                        <FixRow
+                          runId={runId}
+                          fix={f}
+                          aiPick={report?.fix?.id === f.id}
+                          queued={queuedFix === f.id}
+                        />
                       </div>
                     ))}
                 </div>

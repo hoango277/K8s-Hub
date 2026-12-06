@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -364,10 +364,12 @@ cùng component `ComingSoon`: giám sát con AI xem thẳng trên Langfuse (mụ
   gian, bật/tắt AI report). Trang chi tiết `/rca/[runId]` (**làm lại 10/11/2026** theo góp ý người dùng
   thử trên cụm khác: "nhiều chữ quá, ít khi đọc log, Show in graph xa đồ thị, mũi tên chỉ tô một đoạn,
   next step nên theo từng nguyên nhân"): tiến trình dạng danh sách bước; **tóm tắt AI** 1–2 câu, thẻ phê
-  duyệt nếu đã đề xuất sửa, còn giải thích + "What the AI looked up" + phần validator đã bỏ thu vào một
+  duyệt nếu đã đề xuất sửa (từ 06/12/2026 AI tự đề xuất, có một dòng nói rõ; không đề xuất được thì một
+  dòng lý do), còn giải thích + "What the AI looked up" + phần validator đã bỏ thu vào một
   dropdown "How the AI checked this"; cảnh báo thiếu dữ liệu thu thành một dòng. Bên dưới chia **hai
   cột** (màn ≥ 1024px): trái là **top nguyên nhân** — mỗi thẻ có các **bước tiếp theo riêng** (của AI +
-  lời khuyên của engine cho đúng nguyên nhân đó) và nút **Propose** cho fix cụ thể (đánh dấu "AI pick"),
+  lời khuyên của engine cho đúng nguyên nhân đó) và nút **Propose** cho fix cụ thể (đánh dấu "AI pick"; fix AI đã tự đề xuất thì thay nút bằng
+  "Proposed. Approve it in the AI summary above."),
   lý do AI/chuỗi/bằng chứng trong dropdown "Why and evidence", nút Yes/No phản hồi; phải là **đồ thị
   nhân quả dính (sticky)**, xếp **từ trên xuống** (nguyên nhân trên → triệu chứng dưới, vừa cột hẹp).
   Bấm một thẻ (hoặc mặc định: nguyên nhân AI chọn, không thì #1) là **tô cả chuỗi** từ gốc tới triệu
@@ -966,6 +968,17 @@ trước 10/11/2026 route thường không khớp id nào nên mọi đề xuấ
 HTTP với id không tồn tại). Đã kiểm route khớp id thật; chưa bấm thử đầu-cuối trên cụm. Lời khuyên Argo CD không còn
 "revision before ?" khi Application nhiều nguồn (đọc `revisions[0]`, thiếu thì "previous revision").
 
+**AI tự đề xuất bản sửa** (06/12/2026, kế hoạch `docs/ke-hoach/rca-tu-de-xuat-sua.md`): ngay sau khi
+báo cáo qua validator, `report.propose_ai_fix` hỏi `remediation.auto_pick` — chỉ đề xuất khi AI chọn
+một fix **cụ thể** cho đúng nguyên nhân nó gọi là gốc **và** `confirmed`, và fix nằm trong 3 sự kiện đầu
+chuỗi của nguyên nhân đó; ứng viên tính lại từ graph, không tin bản trong báo cáo. Đề xuất đi chung
+đường với nút Propose (`remediation.propose`: vai trò `user`, dry-run + diff) nên **vẫn chờ
+engineer/admin duyệt**, không bao giờ tự chạy. Báo cáo, `report.auto_fix` (`proposed` / `skipped` + lý
+do / `failed` + lỗi) và `approval_id` ghi cùng một lần, trước khi báo cáo thành `done`. Áp cho mọi
+đường có báo cáo (alert, quét định kỳ, nút chạy, Rewrite); run đã có đề xuất thì không đề xuất lại.
+Bằng chứng bị gắn cờ prompt injection đi vào `risk_flags` để thẻ duyệt cảnh báo. Lỗi ở bước này không
+làm hỏng báo cáo. Có test đơn vị; **chưa chạy thử đầu-cuối trên cụm**.
+
 **API** (`api/v1/rca.py`): `GET /rca/targets`, `GET /rca/targets/{ns}/workloads`, `POST /rca/runs`
 (mọi vai trò, trong namespace được phép), `GET /rca/runs`, `GET /rca/runs/{id}`,
 `GET /rca/runs/{id}/stream` (SSE `step` → `done`, đọc lại từ bảng), `POST /rca/runs/{id}/report`,
@@ -1020,7 +1033,7 @@ tiêu đề/bước theo nguyên nhân, lời khuyên GitOps không có "?"): lu
 ra giảm trọng số; scale về 0 qua approval giải thích lỗi bên gọi và cho fix scale lại 2; hoà điểm thì
 sớm hơn; PageRank bảo toàn khối lượng; fix rollback dùng image cũ; validator; vòng gọi tool với model giả
 dừng đúng ngân sách và bọc kết quả untrusted.
-Đếm lại ngày 06/12/2026: 6 file `test_rca_*.py`, 75 hàm test (chat 13, cluster 18, detectors 16, engine 21,
+Đếm lại ngày 06/12/2026: 6 file `test_rca_*.py`, 79 hàm test (chat 13, cluster 18, detectors 16, engine 25,
 triggers 5, `steps_contract` 2).
 
 **Thanh tiến trình trên trang chi tiết** (sửa 06/12/2026): `run-detail.tsx` liệt kê các bước theo key
@@ -1185,7 +1198,18 @@ vào Prometheus qua remote write) và trace (đẩy vào Tempo). K8s-Hub và RCA
   lại; lỗi `timestamp too old` chỉ còn lúc khởi động.
 - Sau đó người dùng bật `loki.source.kubernetes_events` với `job_name = "kubernetes-events"`: Loki có
   lịch sử Kubernetes events (logfmt) cho RCA. `deploy/observability/alloy-values.yaml` đã đổi theo
-  tên job này. Bản trên cụm vẫn có thể khác file ở khối `instrument` của Beyla — chưa đối chiếu lại.
+  tên job này.
+- **Beyla đo mọi namespace** (06/12/2026, Helm revision 9): trước đó `instrument` chỉ có
+  `{langfuse,rca-lab}` (đã đối chiếu: bản trên cụm khớp file), và sau khi Langfuse chuyển lên Langfuse
+  Cloud (~30/11) Beyla gắn **0 tiến trình** — RCA không có tỉ lệ 5xx, độ trễ, trace hay cạnh gọi từ
+  metric ở đâu cả. Nay `namespace = "*"`, giữ danh sách loại trừ (hệ thống + chính bộ giám sát).
+  Render chart rồi `kubectl diff` trước khi nâng: chỉ đổi ConfigMap, pod không restart (config-reloader
+  nạp lại). Sau nâng: 50 tiến trình được gắn; Prometheus có `http_server_*` của `k8s-hub-backend`,
+  `k8s-hub-frontend`, `jenkins`, `nginx` (`test`); Tempo có trace của `k8s-hub`, `jenkins`, `test`; bộ
+  nhớ Alloy lên đỉnh ~1,13Gi lúc gắn rồi về ~570Mi (limit 2Gi), không restart. **Chưa thấy**
+  `http_client_*`/`db_client_*` sau 8 phút (chưa rõ do ít lưu lượng gọi ra hay Beyla không bắt được lời
+  gọi Postgres của backend Python). Log Beyla có lỗi không gắn được NodeJS injector (thiếu
+  `CAP_SYS_ADMIN`) — chỉ ảnh hưởng truyền trace-context, vốn đã tắt.
 
 **Langfuse trên lab1 (07/10/2026):** sáng có lúc `langfuse-web`/`langfuse-worker` ở
 `ErrImagePull`/`ImagePullBackOff`; chiều đã Running lại (web 11 lần restart do liveness probe timeout,
@@ -1488,11 +1512,11 @@ Xếp theo mức độ mở khoá cho phần còn lại:
 1. **Chuyển `SANDBOX_BACKEND=kubernetes`** khi demo (pod sandbox đã chạy) để lệnh custom tool không
    dùng kubeconfig admin của máy dev.
 2. **Thử một kịch bản `rca-lab` đầu-cuối với backend trên cụm** — CI/CD đã cài (01–02/12/2026), webhook
-   trỏ Service đã apply (06/12/2026); còn xem alert có tới và tạo run "From alert" không (mục 6, rủi ro 000). Song song: bật Beyla để Tempo có trace thật.
+   trỏ Service đã apply (06/12/2026); còn xem alert có tới và tạo run "From alert" không (mục 6, rủi ro 000). Beyla đã đo mọi namespace (06/12/2026); còn xem metric phía client ("ai gọi ai") có về không.
 3. **`k8s/rbac.py`** — SelfSubjectAccessReview trước khi đề xuất, để báo "không đủ quyền" ngay thay vì
    ở dry-run.
 4. **RCA:** chạy lại phần LLM của bộ đánh giá khi có quota (OpenRouter vừa tích hợp, hoặc khoá trả phí) để
-   đủ mẫu; bấm thử "Propose" bản sửa đầu-cuối trên cụm (mới kiểm route). Hướng 1–5 của
+   đủ mẫu; thử đầu-cuối bản sửa AI tự đề xuất → Approve trên cụm (mới có test đơn vị và kiểm route). Hướng 1–5 của
    `docs/rca-tong-ket.md` mục 5 đã xong 08/10/2026; 6–8 người dùng chọn bỏ.
 5. **Đánh giá** (so với kubectl-ai bằng k8s-ai-bench hoặc bộ kịch bản tự soạn) — người dùng tạm hoãn.
 6. **Rate limit cho `/auth/login` và `/auth/register`** (rủi ro số 1 ở mục 6).

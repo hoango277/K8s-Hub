@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, ListChecks, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
+import { Bot, ListChecks, RefreshCw, ShieldAlert, Sparkles, TriangleAlert } from "lucide-react";
 
 import { ApprovalCard } from "@/components/chat/approval-card";
 import { Fold, Steps } from "@/components/rca/shared";
@@ -55,6 +55,7 @@ export function ReportPanel({ run }: { run: RcaRun }) {
     );
   }
 
+  const auto = report.auto_fix;
   const lookups = report.tool_evidence ?? [];
   const corrections = report.validation ?? [];
   // Older reports had one list for the whole incident; newer ones put steps on each cause.
@@ -95,9 +96,28 @@ export function ReportPanel({ run }: { run: RcaRun }) {
       <p className="mt-1.5 text-base font-medium leading-relaxed">{report.summary}</p>
 
       {run.approval_id && (
-        <div className="mt-3">
+        <div className="mt-3 space-y-1.5">
+          {auto?.status === "proposed" && auto.approval_id === run.approval_id && (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              The AI proposed its fix for the cause it confirmed. Nothing changes until an engineer approves it.
+            </p>
+          )}
           <ApprovalCard approvalId={run.approval_id} />
         </div>
+      )}
+      {!run.approval_id && auto?.status === "failed" && (
+        <p role="note" className="mt-3 flex gap-1.5 text-xs">
+          <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-[var(--warning)]" />
+          <span>
+            The AI&apos;s fix couldn&apos;t be proposed: {auto.reason} You can propose it from its cause below.
+          </span>
+        </p>
+      )}
+      {/* Only when there was a fix to propose: "the AI didn't pick a fix" is noise. */}
+      {!run.approval_id && auto?.status === "skipped" && report.fix?.proposable && (
+        <p className="mt-3 text-xs text-[var(--muted-foreground)]">
+          Not proposed automatically: {auto.reason} Check the cause below and propose the fix yourself if it fits.
+        </p>
       )}
 
       {general.length > 0 && (
