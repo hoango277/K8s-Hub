@@ -120,9 +120,19 @@ export interface RcaReport {
   tool_calls_used?: number;
   provider?: string | null;
   model?: string | null;
+  /**
+   * The AI's fix, put in the approval queue right after the report (report.py
+   * propose_ai_fix): only for the confirmed root cause. Missing on older reports.
+   */
+  auto_fix?: RcaAutoFix;
   /** Set instead of the rest when the AI step failed. */
   error?: string;
 }
+
+export type RcaAutoFix =
+  | { status: "proposed"; fix_id: string; approval_id: string }
+  | { status: "skipped"; reason: string }
+  | { status: "failed"; fix_id: string | null; reason: string };
 
 export interface RcaRunSummary {
   id: string;

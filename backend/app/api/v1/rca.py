@@ -58,7 +58,6 @@ from app.schemas.rca import (
     SkillRef,
     WeightOut,
 )
-from app.services import approval_service as approvals
 
 router = APIRouter()
 
@@ -382,14 +381,11 @@ async def propose_fix(
     if not fix.proposable:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This suggestion is advice only.")
     try:
-        plan = await remediation.build_plan(fix)
-        # Role "user" on purpose: a fix from RCA is never auto-executed, even
-        # in auto mode — someone must read the diff (remediation.py).
-        actor = approvals.Actor(id=user.id, email=user.email, role="user")
-        row = await approvals.propose(
-            plan,
-            actor=actor,
-            source="rca",
+        # Always pending, never auto-executed (remediation.propose uses role "user").
+        row = await remediation.propose(
+            fix,
+            requested_by=user.id,
+            email=user.email,
             request_text=f"Fix from diagnosis {run_id}: {fix.title}",
         )
     except (ToolInputError, ValueError) as exc:  # ApprovalError is a ValueError

@@ -228,6 +228,126 @@ def test_memory_cause_gets_advice_only():
     assert fix.action == "advice" and not fix.proposable
 
 
+# --- the AI's fix, proposed without a click ------------------------------------------------
+
+
+def _two_causes():
+    """Cause #1: a bad rollout of api (rollback fix). Cause #2: a memory limit (advice)."""
+    f = Found()
+    roll = f.add("Rollout", API, at(0), "r", image_changed=True, images={"app": ["api:1", "api:2"]})
+    crash = f.add("CrashLoop", POD, at(1), "c", exit_code=1)
+    mem = f.add("MemoryNearLimit", POD, at(0), "m", container="app", peak=0.97)
+    chains = {1: [roll.id, crash.id], 2: [mem.id]}
+    graph = {"events": [e.to_json() for e in (roll, crash, mem)]}
+    fixes = {x.id: x for x in remediation.candidates(graph, [chains[1], chains[2]])}
+    rollback = next(x for x in fixes.values() if x.proposable)
+    advice = next(x for x in fixes.values() if not x.proposable)
+    return chains, graph, fixes, rollback, advice
+
+
+def _report(fix_id, *, root=1, status="confirmed"):
+    return {
+        "root_cause_rank": root,
+        "verdicts": [{"rank": root, "status": status}] if root else [],
+        "fix": {"id": fix_id} if fix_id else None,
+    }
+
+
+def test_auto_pick_proposes_the_fix_for_the_confirmed_root_cause():
+    chains, _, fixes, rollback, _ = _two_causes()
+    fix, reason = remediation.auto_pick(_report(rollback.id), chains, fixes)
+    assert fix is rollback and reason == ""
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("no fix", "didn't pick a fix"),
+        ("invented", "not a candidate"),
+        ("advice", "advice"),
+        ("no root", "didn't name a root cause"),
+        ("unclear", "didn't confirm cause #1"),
+        ("other cause", "doesn't belong to cause #2"),
+    ],
+)
+def test_auto_pick_leaves_anything_weaker_to_a_button(case, expected):
+    chains, _, fixes, rollback, advice = _two_causes()
+    report_ = {
+        "no fix": _report(None),
+        "invented": _report("scale:Workload/shop/api:0"),
+        "advice": _report(advice.id),
+        "no root": _report(rollback.id, root=None),
+        "unclear": _report(rollback.id, status="unclear"),
+        # Cause #2 confirmed, but the AI picked cause #1's rollback.
+        "other cause": _report(rollback.id, root=2),
+    }[case]
+    fix, reason = remediation.auto_pick(report_, chains, fixes)
+    assert fix is None and expected in reason
+
+
+class _FakeDb:
+    def __init__(self, run, hyps):
+        self.run, self.hyps = run, hyps
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, _model, _id):
+        return self.run
+
+    async def scalars(self, _stmt):
+        return SimpleNamespace(all=lambda: self.hyps)
+
+
+def _fake_run(monkeypatch, *, approval_id=None):
+    chains, graph, _, rollback, _ = _two_causes()
+    run = SimpleNamespace(
+        graph=graph, approval_id=approval_id, requested_by=None, requested_by_email="alertmanager"
+    )
+    hyps = [SimpleNamespace(rank=r, chain=c, event_id=c[0]) for r, c in chains.items()]
+    monkeypatch.setattr(report, "get_sessionmaker", lambda: lambda: _FakeDb(run, hyps))
+    return rollback
+
+
+def test_ai_fix_is_proposed_as_a_pending_approval_with_flags(monkeypatch):
+    rollback = _fake_run(monkeypatch)
+    calls = []
+
+    async def fake_propose(fix, **kw):
+        calls.append((fix, kw))
+        return SimpleNamespace(id="a1b2")
+
+    monkeypatch.setattr(remediation, "propose", fake_propose)
+    report_ = {
+        **_report(rollback.id),
+        "flagged_evidence": [{"id": "ev#3", "source": "loki", "signals": ["asks_for_change"]}],
+    }
+    out = asyncio.run(report.propose_ai_fix("run-1", report_))
+    assert out == {"status": "proposed", "fix_id": rollback.id, "approval_id": "a1b2"}
+    [(fix, kw)] = calls
+    assert fix == rollback and kw["email"] == "alertmanager"
+    assert kw["risk_flags"] == [{"tool": "diagnosis evidence ev#3", "signals": ["asks_for_change"]}]
+
+
+def test_ai_fix_is_not_proposed_twice_and_a_refusal_keeps_the_report(monkeypatch):
+    async def refuse(fix, **kw):
+        raise ValueError("Changes are disabled (K8S_EXECUTION_MODE=read_only).")
+
+    monkeypatch.setattr(remediation, "propose", refuse)
+
+    rollback = _fake_run(monkeypatch, approval_id="already")
+    out = asyncio.run(report.propose_ai_fix("run-1", _report(rollback.id)))
+    assert out["status"] == "skipped" and "already proposed" in out["reason"]
+
+    rollback = _fake_run(monkeypatch)
+    out = asyncio.run(report.propose_ai_fix("run-1", _report(rollback.id)))
+    assert out["status"] == "failed" and "read_only" in out["reason"]
+    assert out["fix_id"] == rollback.id
+
+
 # --- report validator ----------------------------------------------------------------------
 
 

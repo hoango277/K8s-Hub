@@ -10,8 +10,22 @@ import { useToast } from "@/components/ui/toast";
 import { useProposeFix } from "@/hooks/use-rca";
 import type { RcaFix } from "@/types/rca";
 
-/** A concrete fix computed by the engine (remediation.py). Proposing only creates an approval request. */
-export function FixRow({ runId, fix, aiPick }: { runId: string; fix: RcaFix; aiPick: boolean }) {
+/**
+ * A concrete fix computed by the engine (remediation.py). Proposing only creates an approval request.
+ * `queued`: the AI already proposed this one and it is waiting or ran — its card is in the AI summary,
+ * so a second button would only queue the same change twice.
+ */
+export function FixRow({
+  runId,
+  fix,
+  aiPick,
+  queued = false,
+}: {
+  runId: string;
+  fix: RcaFix;
+  aiPick: boolean;
+  queued?: boolean;
+}) {
   const propose = useProposeFix(runId);
   const toast = useToast();
   return (
@@ -26,20 +40,24 @@ export function FixRow({ runId, fix, aiPick }: { runId: string; fix: RcaFix; aiP
             </Badge>
           )}
         </p>
-        <Button
-          size="sm"
-          variant={aiPick ? "primary" : "outline"}
-          title="Creates an approval request with a dry-run diff. Nothing changes until an engineer approves it."
-          disabled={propose.isPending}
-          onClick={() =>
-            propose.mutate(fix.id, {
-              onSuccess: () => toast({ kind: "ok", message: "Fix proposed. It's waiting for approval." }),
-            })
-          }
-        >
-          {propose.isPending && <Spinner />}
-          Propose
-        </Button>
+        {queued ? (
+          <span className="text-xs text-[var(--muted-foreground)]">Proposed. Approve it in the AI summary above.</span>
+        ) : (
+          <Button
+            size="sm"
+            variant={aiPick ? "primary" : "outline"}
+            title="Creates an approval request with a dry-run diff. Nothing changes until an engineer approves it."
+            disabled={propose.isPending}
+            onClick={() =>
+              propose.mutate(fix.id, {
+                onSuccess: () => toast({ kind: "ok", message: "Fix proposed. It's waiting for approval." }),
+              })
+            }
+          >
+            {propose.isPending && <Spinner />}
+            Propose
+          </Button>
+        )}
       </div>
       {propose.error && (
         <div className="mt-2">

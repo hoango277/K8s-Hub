@@ -9,7 +9,12 @@ Proposing a fix goes through the normal approval flow
 (approval_service.propose: dry-run, diff, a human approves). The actor always
 has role "user" so a fix suggested by RCA is NEVER executed automatically,
 even when K8S_EXECUTION_MODE=auto and an engineer clicked "Propose" — the
-approver still has to look at the diff.
+approver still has to look at the diff. `propose()` is the one place that
+builds that actor, for the button and for the automatic proposal alike.
+
+After the AI report, the fix it picked is proposed without a click when
+`auto_pick` allows it (report.py), so whoever opens the diagnosis only has to
+approve. Proposed, not applied: it waits in the approval queue like any other.
 
 Causes with no safe automatic fix (memory limits, a full node, a ConfigMap
 edit) get ADVICE: a sentence for the report, no button.
@@ -17,11 +22,15 @@ edit) get ADVICE: a sentence for the report, no button.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from app.modules.nl_command import planner
 from app.modules.nl_command.planner import ActionPlan
+
+if TYPE_CHECKING:
+    from app.db.models.approval import Approval
 
 Action = Literal["set_image", "scale", "advice"]
 _WORKLOAD_KINDS = {
@@ -166,6 +175,38 @@ def candidates(graph: dict[str, Any], chains: list[list[str]]) -> list[Fix]:
     return out
 
 
+def auto_pick(
+    report: dict[str, Any], chains: dict[int, list[str]], fixes: dict[str, Fix]
+) -> tuple[Fix | None, str]:
+    """The fix to propose without a click after the AI report, or why there is none.
+
+    Only the fix the AI picked, for the cause it named THE root cause AND
+    confirmed, and only when the fix comes from that cause's chain (where
+    `candidates` looks for it). Anything weaker stays a button: a fix for a
+    cause the AI doubts shouldn't sit in an approver's queue looking endorsed.
+
+    `chains`: rank → chain (root first). `fixes`: the run's candidates by id,
+    recomputed from the stored graph — the report's copy is not trusted.
+    """
+    picked = (report.get("fix") or {}).get("id")
+    if not picked:
+        return None, "The AI didn't pick a fix."
+    fix = fixes.get(picked)
+    if fix is None:
+        return None, "The AI's fix is not a candidate of this diagnosis."
+    if not fix.proposable:
+        return None, "The AI's pick is advice, not a change."
+    root = report.get("root_cause_rank")
+    if root is None:
+        return None, "The AI didn't name a root cause."
+    verdicts = {v.get("rank"): v.get("status") for v in report.get("verdicts") or []}
+    if verdicts.get(root) != "confirmed":
+        return None, f"The AI didn't confirm cause #{root}."
+    if fix.event_id not in chains.get(root, [])[:3]:
+        return None, f"The AI's fix doesn't belong to cause #{root}."
+    return fix, ""
+
+
 async def build_plan(fix: Fix) -> ActionPlan:
     """The approval plan for a fix (raises ToolInputError when it no longer applies)."""
     p = fix.params
@@ -178,4 +219,28 @@ async def build_plan(fix: Fix) -> ActionPlan:
     raise ValueError("This suggestion is advice only; there is no change to propose.")
 
 
-__all__ = ["Fix", "build_plan", "candidates"]
+async def propose(
+    fix: Fix,
+    *,
+    requested_by: uuid.UUID | None,
+    email: str,
+    request_text: str,
+    risk_flags: list[dict[str, Any]] | None = None,
+) -> Approval:
+    """Dry-run the fix and store it as a pending approval. Never executes it.
+
+    Role "user" on purpose, whoever asked: an RCA fix is never auto-executed,
+    even in auto mode — someone must read the diff. Raises ToolInputError or
+    ValueError (ApprovalError) when the fix no longer applies or the mode
+    forbids changes; nothing is stored then.
+    """
+    from app.services import approval_service as approvals  # it imports the executor stack
+
+    plan = await build_plan(fix)
+    actor = approvals.Actor(id=requested_by, email=email, role="user")
+    return await approvals.propose(
+        plan, actor=actor, source="rca", request_text=request_text, risk_flags=risk_flags
+    )
+
+
+__all__ = ["Fix", "auto_pick", "build_plan", "candidates", "propose"]

@@ -285,6 +285,9 @@ Kế hoạch đầy đủ: `docs/ke-hoach/rca-groot.md`. Những điểm không 
 - AI chỉ **chọn** bản sửa trong danh sách ứng viên do `remediation.py` tính; mọi thứ AI trả về qua
   `report.validate()` trước khi lưu. Đề xuất sửa từ RCA luôn dùng vai trò `user` để không bao giờ tự
   chạy, kể cả ở chế độ `auto`.
+- Sau báo cáo, fix AI chọn được **tự đề xuất** (người dùng yêu cầu 06/12/2026: chỉ còn bấm Approve),
+  nhưng chỉ khi `remediation.auto_pick` cho phép: fix cụ thể, đúng nguyên nhân gốc AI đã `confirmed`.
+  Đề xuất, không bao giờ chạy; đừng nới điều kiện này khi người dùng chưa đồng ý.
 - Không chép giá trị biến môi trường vào bằng chứng, chỉ tên biến.
 - RCA đọc **cả cụm**; phạm vi phân tích = namespace được chọn + namespace nó phụ thuộc (hoặc cả cụm).
   Cạnh "gọi" luôn ghi nguồn (config/metric/trace/log/annotation).

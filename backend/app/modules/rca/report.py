@@ -18,6 +18,12 @@ where the model went wrong instead of hiding it.
 
 If the model fails (quota, timeout, bad JSON twice) the run keeps its
 deterministic result; only `report_status` becomes "failed".
+
+Once the report is stored, the fix the AI picked is proposed right away when
+remediation.auto_pick allows it (picked, for the confirmed root cause), so
+the diagnosis page already shows an approval card: a person only approves.
+The outcome is kept in `report["auto_fix"]`; a failed proposal leaves the
+report as it is, and the fix can still be proposed by hand.
 """
 
 from __future__ import annotations
@@ -401,17 +407,84 @@ async def write_report(
         )  # fmt: skip
         return
 
+    # Before the report is marked done, so the page never shows the report
+    # without the approval card it is about to get.
+    report = {**report, "auto_fix": await propose_ai_fix(run_id, report)}
+
     async with get_sessionmaker()() as db:
         run_row = await db.get(RcaRun, run_id)
         if run_row is None:
             return
         run_row.report, run_row.report_status, run_row.llm_trace_id = report, "done", trace_id
+        auto = report["auto_fix"]
+        if auto["status"] == "proposed" and run_row.approval_id is None:
+            run_row.approval_id = uuid.UUID(auto["approval_id"])
         verdicts = {v["rank"]: v["status"] for v in report["verdicts"]}
         for h in (
             await db.scalars(select(RcaHypothesis).where(RcaHypothesis.run_id == run_id))
         ).all():
             h.verdict = verdicts.get(h.rank)
         await db.commit()
+
+
+async def propose_ai_fix(run_id: uuid.UUID, report: dict[str, Any]) -> dict[str, Any]:
+    """Put the AI's fix into the approval queue, so a person only has to approve.
+
+    Proposed, never executed (remediation.propose). Returns what happened, for
+    `report["auto_fix"]`: proposed (with the approval id), skipped (why not),
+    or failed (the dry-run or the mode refused it). Never raises: whatever
+    goes wrong here, the report itself is still stored.
+    """
+    fix = None
+    try:
+        async with get_sessionmaker()() as db:
+            run = await db.get(RcaRun, run_id)
+            if run is None:
+                return {"status": "skipped", "reason": "The diagnosis is gone."}
+            if run.approval_id is not None:
+                # Rewriting the report must not queue the same change twice; a
+                # rejected proposal is a decision, not something to retry by itself.
+                return {"status": "skipped", "reason": "A fix was already proposed."}
+            hyps = (
+                await db.scalars(select(RcaHypothesis).where(RcaHypothesis.run_id == run_id))
+            ).all()
+            chains = {h.rank: h.chain or [h.event_id] for h in hyps}
+            fixes = {
+                f.id: f
+                for f in remediation.candidates(
+                    run.graph or {}, [chains[r] for r in sorted(chains)]
+                )
+            }
+            fix, reason = remediation.auto_pick(report, chains, fixes)
+            requested_by, email = run.requested_by, run.requested_by_email
+        if fix is None:
+            return {"status": "skipped", "reason": reason}
+
+        # The AI chose among computed fixes, so cited evidence that looked like
+        # planted instructions may have steered the choice: the approval card says so.
+        flags = [
+            {"tool": f"diagnosis evidence {f['id']}", "signals": f["signals"]}
+            for f in report.get("flagged_evidence") or []
+        ]
+        row = await remediation.propose(
+            fix,
+            requested_by=requested_by,
+            email=email,
+            request_text=(
+                f"Fix from diagnosis {run_id}, proposed after the AI report confirmed "
+                f"cause #{report.get('root_cause_rank')}: {fix.title}"
+            ),
+            risk_flags=flags or None,
+        )
+    except Exception as exc:  # ToolInputError, ApprovalError, the cluster or the database
+        logger.warning("RCA %s: the AI's fix could not be proposed: %s", run_id, exc)
+        return {
+            "status": "failed",
+            "fix_id": fix.id if fix else None,
+            "reason": str(exc)[:300] or type(exc).__name__,
+        }
+    logger.info("RCA %s: proposed the AI's fix %s as approval %s", run_id, fix.id, row.id)
+    return {"status": "proposed", "fix_id": fix.id, "approval_id": str(row.id)}
 
 
 async def _ask_model(
