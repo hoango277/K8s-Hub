@@ -20,6 +20,16 @@
 #     be duplicated per node (enable clustering or move it to a single Deployment).
 #  4. Beyla also instruments `rca-lab` (the RCA evaluation scenarios), so its
 #     service-graph metrics give the RCA module real "service calls service" edges.
+#
+# Revision 9 (06/12/2026): Beyla instruments EVERY namespace except the exclude
+# list, instead of naming `langfuse` and `rca-lab`. Request rate, 5xx share,
+# latency, "who calls whom" and traces only exist where Beyla runs: the RCA
+# detectors for ErrorRateSpike, LatencySpike, DownstreamErrors and metric/trace
+# call edges had nothing to read anywhere else. After Langfuse moved to Langfuse
+# Cloud (30/11/2026) Beyla was attached to 0 processes. A new namespace is now
+# covered without editing this file. The exclude list stays: the cluster's own
+# plumbing, and the observability stack — Beyla watching Tempo, Loki and
+# Prometheus would measure the traffic it sends them.
 
 alloy:
   storagePath: /var/lib/alloy/data
@@ -99,9 +109,10 @@ alloy:
         }
 
         discovery {
+          // Every namespace (glob), minus exclude_instrument below.
           instrument {
             kubernetes {
-              namespace = "{langfuse,rca-lab}"
+              namespace = "*"
             }
           }
           exclude_instrument {
