@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -1283,13 +1283,13 @@ chart + Argo CD ở trên, không dùng workspace.
 **Lab đánh giá RCA** (`deploy/rca-lab/base.yaml`, **đã apply lên lab1** 07/10/2026): namespace
 `rca-lab`, Secret `k8s-hub-rca-webhook` (token, tạo bằng lệnh, không nằm trong repo), PrometheusRule
 `rca-lab-fast` (alert sau 1–2 phút thay vì 15), AlertmanagerConfig `k8s-hub-rca` gửi alert **chỉ của
-rca-lab** (strategy `OnNamespace` mặc định). Trên cụm, receiver vẫn gọi
-`http://192.168.1.27:8000/api/v1/rca/alerts` (máy dev, kiểm 06/12/2026). **File trong repo đã đổi sang Service
-trong cụm** `http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` (06/12/2026) nhưng **chưa apply**.
-Đã kiểm chỉ đọc: backend trên cụm có `ALERTMANAGER_WEBHOOK_TOKEN`, Secret `k8s-hub-rca-webhook` có trong
+rca-lab** (strategy `OnNamespace` mặc định). Receiver gọi **Service trong cụm**
+`http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` — **đã apply 06/12/2026** (trước đó trỏ IP máy dev
+`192.168.1.27`); `kubectl diff` trước khi apply chỉ đổi đúng URL, Alertmanager nạp lại cấu hình thành công
+~1 phút sau (`alertmanager_config_last_reload_successful 1`). Đã kiểm chỉ đọc: backend trên cụm có `ALERTMANAGER_WEBHOOK_TOKEN`, Secret `k8s-hub-rca-webhook` có trong
 `rca-lab`, pod Alertmanager gọi `…svc:8000/api/v1/health` được (`{"status":"ok"}`), namespace `k8s-hub`
 không có NetworkPolicy. Chưa kiểm token hai bên có trùng nhau không (không đọc giá trị Secret): sai thì
-backend trả 401 cho Alertmanager. Muốn chẩn đoán bằng backend ở máy dev thì đổi URL về IP máy và chạy
+backend trả 401 cho Alertmanager; chưa chạy kịch bản `rca-lab` đầu-cuối với backend trên cụm. Muốn chẩn đoán bằng backend ở máy dev thì đổi URL về IP máy và chạy
 uvicorn `--host 0.0.0.0`. Xoá hết: `kubectl delete namespace rca-lab`.
 
 **Pod sandbox** (nay ở repo GitOps `sandbox/sandbox.yaml`, Argo CD app `k8s-hub-sandbox`; **đã apply lên
@@ -1411,7 +1411,8 @@ Sắp theo mức độ nên xử lý sớm.
   và `ComingSoon` (không trang nào còn dùng). 460 test pass, ruff/tsc/eslint sạch sau khi xoá.
 - **Chưa có cách triển khai app lên cụm; Dockerfile chưa ai build.** Nay có 2 Dockerfile đã build được
   (sửa: thiếu `skills/`, Next.js chưa bật `standalone`, cài bằng `uv` lệch với `pip`), Helm chart,
-  Jenkinsfile, Argo CD (30/11/2026, mục 5). Người dùng đã cài lên lab1 ngày 01–02/12/2026.
+  Jenkinsfile, Argo CD (30/11/2026, mục 5). Người dùng đã cài lên lab1 ngày 01–02/12/2026; webhook RCA chuyển sang Service trong cụm
+  và đã apply ngày 06/12/2026.
   Gỡ luôn phụ thuộc `structlog` (khai trong `requirements.txt`/`pyproject.toml` nhưng không file
   nào dùng; log JSON chỉ cần thư viện chuẩn, xem mục 3.9).
 - **Cấu hình đổi trên web mất sau khi khởi động lại.** Nay lưu xuống Postgres (mục 3.2), có lịch sử
@@ -1421,9 +1422,10 @@ Sắp theo mức độ nên xử lý sớm.
 
 ### Còn tồn tại
 
-**000. Webhook RCA trên cụm vẫn trỏ IP máy dev** (`192.168.1.27`), dù backend đã chạy trong cụm: alert
-của `rca-lab` không tới bản trên cụm. `deploy/rca-lab/base.yaml` đã đổi sang Service (06/12/2026); còn
-bước ghi lên cụm `kubectl apply -f deploy/rca-lab/base.yaml` (mục 5, "Lab đánh giá RCA").
+**000. Webhook RCA trên cụm chưa thử đầu-cuối.** Alertmanager đã gọi Service của backend trong cụm
+(apply 06/12/2026), nhưng chưa có alert thật nào đi qua đường mới, và chưa kiểm token trong Secret
+`k8s-hub-rca-webhook` (rca-lab) trùng `ALERTMANAGER_WEBHOOK_TOKEN` của backend — lệch thì mọi alert bị 401.
+Kiểm bằng một kịch bản `rca-lab` (mục 5, "Lab đánh giá RCA").
 
 **000b. Máy dev không có kubeconfig của lab1** (`kubectl` trỏ `localhost:8080`, kiểm 06/12/2026; từ
 30/11 file cũ không khớp CA mới). Thao tác cụm bằng `ssh lab1@lab1` rồi `kubectl` trên node. Bản app
@@ -1485,9 +1487,8 @@ Xếp theo mức độ mở khoá cho phần còn lại:
 
 1. **Chuyển `SANDBOX_BACKEND=kubernetes`** khi demo (pod sandbox đã chạy) để lệnh custom tool không
    dùng kubeconfig admin của máy dev.
-2. **Apply webhook RCA mới lên lab1** — CI/CD đã cài (01–02/12/2026); còn `kubectl apply -f
-   deploy/rca-lab/base.yaml` để Alertmanager gọi Service trong cụm (mục 6, rủi ro 000), rồi thử một
-   kịch bản `rca-lab` đầu-cuối. Song song: bật Beyla để Tempo có trace thật.
+2. **Thử một kịch bản `rca-lab` đầu-cuối với backend trên cụm** — CI/CD đã cài (01–02/12/2026), webhook
+   trỏ Service đã apply (06/12/2026); còn xem alert có tới và tạo run "From alert" không (mục 6, rủi ro 000). Song song: bật Beyla để Tempo có trace thật.
 3. **`k8s/rbac.py`** — SelfSubjectAccessReview trước khi đề xuất, để báo "không đủ quyền" ngay thay vì
    ở dry-run.
 4. **RCA:** chạy lại phần LLM của bộ đánh giá khi có quota (OpenRouter vừa tích hợp, hoặc khoá trả phí) để
