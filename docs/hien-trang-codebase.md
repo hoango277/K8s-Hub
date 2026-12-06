@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 01/12/2026 (lần 21, tích hợp OpenRouter trên nhánh `feat/openrouter-provider`). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -26,7 +26,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 112 luật, PageRank + **học trọng số từ phản hồi**, AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
 | Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Bản triển khai trên cụm (values lab1 ở repo GitOps) **chuyển sang Langfuse Cloud EU** (30/11/2026) cho nhẹ lab1. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
-| Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Viết xong, kiểm cục bộ** (30/11/2026), phần triển khai ở repo riêng **`hoango277/K8s-Hub-Gitops`** (đã push): 2 image build được bằng Docker và bằng kaniko như Jenkins, 460 test pass trong container Linux, chạy thử 2 container nối nhau, Helm chart `lint` + kubeconform 37/37 hợp lệ. **Chưa cài lên lab1** — kubeconfig hiện không khớp CA của cụm; mọi bước ghi lên cụm/Jenkins là của người dùng (mục 5) |
+| Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Chạy trên lab1** (người dùng cài 01–02/12/2026; kiểm qua SSH, chỉ đọc, ngày 06/12): Argo CD app `k8s-hub` và `k8s-hub-sandbox` Synced/Healthy, image `d4919eb` do Jenkins đẩy (commit `2e3f420` vào repo GitOps **`hoango277/K8s-Hub-Gitops`**), backend 1 replica `Recreate` (ClusterIP 8000), frontend NodePort **30800**. Trước đó đã kiểm cục bộ: 2 image build bằng Docker và kaniko, 460 test pass trong container Linux, Helm `lint` + kubeconform 37/37 (mục 5) |
 | Audit log, đo lường chất lượng | Bảng `approvals` là nhật ký mọi thay đổi cụm (ai đề xuất, ai duyệt, kết quả, trạng thái trước khi chạy, hoàn tác), xem ở trang Approvals. Đo lường chất lượng (tỉ lệ duyệt, chấm điểm) **không làm** — bỏ cùng trang AI observability; `db/models/audit_log.py` vẫn là khung |
 | Đăng nhập, phân quyền (JWT, 3 vai trò) | **Chạy được đầu-cuối** (backend + frontend), đã kiểm qua HTTP thật |
 | Quản trị người dùng (trang `/users`) | **Chạy được**, đã kiểm bằng trình duyệt thật |
@@ -911,8 +911,8 @@ và bằng chứng đã nén, rồi kiểm chứng bằng vài lời gọi tool 
 
 | File | Làm gì |
 |---|---|
-| `model.py` | `Entity`, `Event`, `Evidence` (≤ 300 ký tự), `CausalEdge`, `Hypothesis`; 29 loại sự kiện kèm trọng số "khả năng là gốc" (thay đổi ~1.0, triệu chứng chung chung 0.2–0.3) |
-| `snapshot.py` | Một lượt đọc API cho cả lần chạy: 12 loại trong namespace + node, song song; lỗi giống nhau gộp thành một cảnh báo |
+| `model.py` | `Entity`, `Event`, `Evidence` (≤ 300 ký tự), `CausalEdge`, `Hypothesis`; **33 loại sự kiện** (29 ban đầu + GitOpsSync, HelmRelease, SecretChange, MemoryLeak từ 08/10/2026) kèm trọng số "khả năng là gốc" (thay đổi ~1.0, triệu chứng chung chung 0.2–0.3) |
+| `snapshot.py` | Một lượt đọc API **cả cụm** cho cả lần chạy (từ 08/10/2026): 13 loại + node, metadata Secret, Application Argo CD, song song; lỗi giống nhau gộp thành một cảnh báo |
 | `topology.py` | Đồ thị phụ thuộc từ cấu trúc Kubernetes (owner, node, config/secret, PVC, service → pod/workload, ingress, HPA) + cạnh "gọi" (`callee`/`caller`) từ chú thích `k8s-hub.io/depends-on` hoặc trace. `ensure_pod` tìm workload của pod **đã bị xoá** qua tên |
 | `events_store.py` | Kubernetes events trong cửa sổ: API (≤ 1 giờ) + Loki `{job="kubernetes-events"}` (Alloy trên lab1 đã bật từ 07/10/2026, dạng logfmt có `msg="..."` trong ngoặc kép), khử trùng; giữ lần đầu và lần cuối của event gộp |
 | `detectors/pods.py` | CrashLoop, OOMKilled, ImagePullError, ContainerConfigError, RestartSpike, PodNotReady, Evicted, Unschedulable, ProbeFailed, VolumeMountFailed |
@@ -924,7 +924,7 @@ và bằng chứng đã nén, rồi kiểm chứng bằng vài lời gọi tool 
 | `detectors/traces.py` | Cạnh "gọi" thật từ span cha/con khác service; DownstreamErrors trên service bị gọi |
 
 **Lõi Groot:**
-- `rules.py` — **65 luật dạng dữ liệu** (nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
+- `rules.py` — **112 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
   điều kiện, trọng số, câu "why"); sai tên loại/quan hệ thì lỗi ngay lúc import. Ví dụ: rollout đổi
   image → ImagePullError; MemoryNearLimit → CrashLoop khi exit 137; scale về 0 → Service mất endpoint →
   lỗi ở bên gọi.
@@ -1020,6 +1020,16 @@ tiêu đề/bước theo nguyên nhân, lời khuyên GitOps không có "?"): lu
 ra giảm trọng số; scale về 0 qua approval giải thích lỗi bên gọi và cho fix scale lại 2; hoà điểm thì
 sớm hơn; PageRank bảo toàn khối lượng; fix rollback dùng image cũ; validator; vòng gọi tool với model giả
 dừng đúng ngân sách và bọc kết quả untrusted.
+Đếm lại ngày 06/12/2026: 6 file `test_rca_*.py`, 75 hàm test (chat 13, cluster 18, detectors 16, engine 21,
+triggers 5, `steps_contract` 2).
+
+**Thanh tiến trình trên trang chi tiết** (sửa 06/12/2026): `run-detail.tsx` liệt kê các bước theo key
+mà `pipeline.analyze()` gửi qua `on_step` — `snapshot`, `dependencies`, `events`, `detect`, `graph`,
+`rank`. Trước đó trang vẫn chờ `detect_state`/`detect_telemetry` (tên cũ trước đợt chạy toàn cụm 08/10):
+hai dòng đó xám mãi dù bước đã xong, bước `dependencies`/`detect` không hiện, và run hỏng ở bước detect
+không có dấu đỏ ở đâu. Nay bước lạ (vd. `scan`) cũng được hiện sau các bước đã biết; test
+`test_rca_steps_contract.py` đọc hai file nguồn và báo lỗi khi danh sách bước lệch nhau. Chưa chạy
+`npm run typecheck` (máy dev chưa cài `node_modules`); test hợp đồng đã chạy: 2 passed.
 
 **Trigger tự động** (`triggers.py`, `scanner.py`):
 - `POST /api/v1/rca/alerts` — receiver webhook của Alertmanager, xác thực bằng
@@ -1245,6 +1255,15 @@ chưa cài plugin JUnit (danh sách plugin cần có ở `deploy/README.md` đã
 private (lấy token kéo ẩn danh trả 401) — phải chuyển Public, không thì cụm `ImagePullBackOff`.
 **Chưa chạy:** đồng bộ Argo CD, Job migration với CSDL thật.
 
+**Đã chạy trên lab1 (người dùng cài 01–02/12/2026; kiểm qua `ssh lab1@lab1`, chỉ đọc, ngày 06/12):**
+Jenkins đẩy commit `2e3f420` (`ci: deploy k8s-hub d4919eb to lab1`) vào repo GitOps; Argo CD app `k8s-hub`
+và `k8s-hub-sandbox` đều Synced/Healthy. Namespace `k8s-hub`: `k8s-hub-backend` (image `:d4919eb`, 1
+replica, `Recreate`, Service ClusterIP 8000) và `k8s-hub-frontend` (NodePort **30800**), không restart, log
+backend không có lỗi; ConfigMap `k8s-hub-backend` trỏ Prometheus/Loki/Tempo bằng DNS nội bộ, Langfuse
+Cloud, `SANDBOX_BACKEND=kubernetes`, `K8S_EXECUTION_MODE=require_approval`; ServiceAccount có ClusterRole
+riêng + `view`. Pod sandbox 2/2 Running. Các NodePort hạ tầng: Argo CD 30080, Jenkins 30081, Grafana
+30300, Prometheus 30090, Alertmanager 30093, Loki 31100, Tempo 30200, Postgres 30432, Hubble UI 31235.
+
 **Truy cập lab1 từ máy dev (30/11/2026):** `~/.kube/lab1.yaml` báo `x509: certificate signed by unknown
 authority` (CA của cụm đã đổi — cụm có vẻ được dựng lại hoặc xoay chứng chỉ), và tên `lab1` không còn
 trong file hosts. Các NodePort vẫn trả lời theo IP `192.168.1.28`: Argo CD v3.5.3 (30080), Jenkins 2.568.3
@@ -1264,10 +1283,14 @@ chart + Argo CD ở trên, không dùng workspace.
 **Lab đánh giá RCA** (`deploy/rca-lab/base.yaml`, **đã apply lên lab1** 07/10/2026): namespace
 `rca-lab`, Secret `k8s-hub-rca-webhook` (token, tạo bằng lệnh, không nằm trong repo), PrometheusRule
 `rca-lab-fast` (alert sau 1–2 phút thay vì 15), AlertmanagerConfig `k8s-hub-rca` gửi alert **chỉ của
-rca-lab** (strategy `OnNamespace` mặc định) tới `http://192.168.1.27:8000/api/v1/rca/alerts` — Alertmanager
-đã nạp receiver và gọi tới được. Backend phải chạy `--host 0.0.0.0`; máy dev có luật firewall
-"K8s-Hub backend from lab1" (TCP 8000, chỉ từ 192.168.1.28, tạo ngày 07/10/2026). Đổi IP máy dev thì sửa
-URL trong file rồi apply lại. Xoá hết: `kubectl delete namespace rca-lab`.
+rca-lab** (strategy `OnNamespace` mặc định). Receiver gọi **Service trong cụm**
+`http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` — **đã apply 06/12/2026** (trước đó trỏ IP máy dev
+`192.168.1.27`); `kubectl diff` trước khi apply chỉ đổi đúng URL, Alertmanager nạp lại cấu hình thành công
+~1 phút sau (`alertmanager_config_last_reload_successful 1`). Đã kiểm chỉ đọc: backend trên cụm có `ALERTMANAGER_WEBHOOK_TOKEN`, Secret `k8s-hub-rca-webhook` có trong
+`rca-lab`, pod Alertmanager gọi `…svc:8000/api/v1/health` được (`{"status":"ok"}`), namespace `k8s-hub`
+không có NetworkPolicy. Chưa kiểm token hai bên có trùng nhau không (không đọc giá trị Secret): sai thì
+backend trả 401 cho Alertmanager; chưa chạy kịch bản `rca-lab` đầu-cuối với backend trên cụm. Muốn chẩn đoán bằng backend ở máy dev thì đổi URL về IP máy và chạy
+uvicorn `--host 0.0.0.0`. Xoá hết: `kubectl delete namespace rca-lab`.
 
 **Pod sandbox** (nay ở repo GitOps `sandbox/sandbox.yaml`, Argo CD app `k8s-hub-sandbox`; **đã apply lên
 lab1 cũ** — cụm có vẻ đã dựng lại, chưa kiểm còn không), pod 2/2 Running lúc kiểm: namespace
@@ -1388,7 +1411,8 @@ Sắp theo mức độ nên xử lý sớm.
   và `ComingSoon` (không trang nào còn dùng). 460 test pass, ruff/tsc/eslint sạch sau khi xoá.
 - **Chưa có cách triển khai app lên cụm; Dockerfile chưa ai build.** Nay có 2 Dockerfile đã build được
   (sửa: thiếu `skills/`, Next.js chưa bật `standalone`, cài bằng `uv` lệch với `pip`), Helm chart,
-  Jenkinsfile, Argo CD (30/11/2026, mục 5). Chưa cài lên lab1.
+  Jenkinsfile, Argo CD (30/11/2026, mục 5). Người dùng đã cài lên lab1 ngày 01–02/12/2026; webhook RCA chuyển sang Service trong cụm
+  và đã apply ngày 06/12/2026.
   Gỡ luôn phụ thuộc `structlog` (khai trong `requirements.txt`/`pyproject.toml` nhưng không file
   nào dùng; log JSON chỉ cần thư viện chuẩn, xem mục 3.9).
 - **Cấu hình đổi trên web mất sau khi khởi động lại.** Nay lưu xuống Postgres (mục 3.2), có lịch sử
@@ -1398,17 +1422,19 @@ Sắp theo mức độ nên xử lý sớm.
 
 ### Còn tồn tại
 
-**000. Webhook RCA trỏ thẳng vào IP máy dev** (`192.168.1.27`): đổi mạng/IP hoặc tắt máy là alert
-không tới; khi backend chạy thành pod thì đổi URL sang Service trong cụm
-(`http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts`, `deploy/README.md` bước 5).
+**000. Webhook RCA trên cụm chưa thử đầu-cuối.** Alertmanager đã gọi Service của backend trong cụm
+(apply 06/12/2026), nhưng chưa có alert thật nào đi qua đường mới, và chưa kiểm token trong Secret
+`k8s-hub-rca-webhook` (rca-lab) trùng `ALERTMANAGER_WEBHOOK_TOKEN` của backend — lệch thì mọi alert bị 401.
+Kiểm bằng một kịch bản `rca-lab` (mục 5, "Lab đánh giá RCA").
 
-**000b. Máy dev không còn vào được API của lab1** (30/11/2026): kubeconfig không khớp CA mới của cụm,
-tên `lab1` mất khỏi file hosts. Chat/RCA chạy từ máy dev sẽ không đọc được cụm cho tới khi lấy lại
-kubeconfig.
+**000b. Máy dev không có kubeconfig của lab1** (`kubectl` trỏ `localhost:8080`, kiểm 06/12/2026; từ
+30/11 file cũ không khớp CA mới). Thao tác cụm bằng `ssh lab1@lab1` rồi `kubectl` trên node. Bản app
+trên cụm không bị ảnh hưởng (dùng ServiceAccount); chỉ backend chạy ở máy dev là không đọc được cụm.
 
 **00. RCA chạy trong tiến trình backend.** Không có worker/hàng đợi: nhiều diagnosis cùng lúc tranh
 CPU với chat, và khởi động lại backend giữa chừng làm run đó thất bại (được đánh dấu lúc khởi động).
-Nguyên nhân nằm ở namespace khác không vào được đồ thị (mục 3.12).
+(Câu cũ "nguyên nhân ở namespace khác không vào được đồ thị" đã hết đúng từ 08/10/2026: RCA mở phạm vi
+theo phụ thuộc, mục 3.12.)
 
 **00c. Langfuse trên lab1 không ổn định** (mục 5): restart nhiều lần vì mất kết nối PostgreSQL.
 
@@ -1461,13 +1487,13 @@ Xếp theo mức độ mở khoá cho phần còn lại:
 
 1. **Chuyển `SANDBOX_BACKEND=kubernetes`** khi demo (pod sandbox đã chạy) để lệnh custom tool không
    dùng kubeconfig admin của máy dev.
-2. **Cài CI/CD lên lab1** (chart, Jenkinsfile, Argo CD đã viết và kiểm cục bộ — mục 5): lấy lại
-   kubeconfig, tạo Secret + CSDL riêng, job Jenkins (credential `k8shub-cicd` đã tạo 30/11/2026), apply `argocd/` của repo GitOps, rồi đổi webhook RCA
-   sang Service. Song song: bật Beyla để Tempo có trace thật.
+2. **Thử một kịch bản `rca-lab` đầu-cuối với backend trên cụm** — CI/CD đã cài (01–02/12/2026), webhook
+   trỏ Service đã apply (06/12/2026); còn xem alert có tới và tạo run "From alert" không (mục 6, rủi ro 000). Song song: bật Beyla để Tempo có trace thật.
 3. **`k8s/rbac.py`** — SelfSubjectAccessReview trước khi đề xuất, để báo "không đủ quyền" ngay thay vì
    ở dry-run.
-4. **RCA:** chạy lại phần LLM của bộ đánh giá khi có quota (hoặc khoá trả phí) để đủ mẫu; rồi theo thứ tự ở
-   `docs/rca-tong-ket.md` mục 5 — mở rộng chéo namespace, đồ thị gọi từ Beyla/Tempo, thêm nguồn thay đổi.
+4. **RCA:** chạy lại phần LLM của bộ đánh giá khi có quota (OpenRouter vừa tích hợp, hoặc khoá trả phí) để
+   đủ mẫu; bấm thử "Propose" bản sửa đầu-cuối trên cụm (mới kiểm route). Hướng 1–5 của
+   `docs/rca-tong-ket.md` mục 5 đã xong 08/10/2026; 6–8 người dùng chọn bỏ.
 5. **Đánh giá** (so với kubectl-ai bằng k8s-ai-bench hoặc bộ kịch bản tự soạn) — người dùng tạm hoãn.
 6. **Rate limit cho `/auth/login` và `/auth/register`** (rủi ro số 1 ở mục 6).
 

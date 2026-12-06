@@ -7,13 +7,16 @@
 # alerts whose `namespace` label is rca-lab to this receiver.
 #
 # Apply (cluster write — needs the admin kubeconfig):
-#   1. the webhook token, never committed (same value as ALERTMANAGER_WEBHOOK_TOKEN in backend/.env):
+#   1. the webhook token, never committed (same value as ALERTMANAGER_WEBHOOK_TOKEN of the
+#      backend: Secret k8s-hub-secrets in namespace k8s-hub, see secrets.example.env of
+#      the K8s-Hub-Gitops repo):
 #        kubectl create namespace rca-lab
 #        kubectl -n rca-lab create secret generic k8s-hub-rca-webhook --from-literal=token=<TOKEN>
 #   2. kubectl apply -f deploy/rca-lab/base.yaml
-#   The backend must listen on the LAN (uvicorn --host 0.0.0.0) and the
-#   firewall must allow lab1 → 192.168.1.27:8000. Change the URL below if the
-#   developer machine's address changes.
+#   The URL below is the backend's in-cluster Service (the app runs on lab1 through
+#   Argo CD since 01/12/2026). To diagnose with a backend on a developer machine
+#   instead, point it at http://<machine LAN IP>:8000/api/v1/rca/alerts and run
+#   uvicorn with --host 0.0.0.0.
 #
 # Remove everything: kubectl delete namespace rca-lab
 apiVersion: v1
@@ -76,7 +79,7 @@ spec:
   receivers:
     - name: k8s-hub-rca
       webhookConfigs:
-        - url: http://192.168.1.27:8000/api/v1/rca/alerts
+        - url: http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts
           sendResolved: false
           httpConfig:
             authorization:

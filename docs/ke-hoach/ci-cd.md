@@ -14,7 +14,7 @@ CI/CD", rồi "push gitops lên `hoango277/K8s-Hub-Gitops`". Đây là **kế ho
 | 4. Argo CD: `AppProject` + `Application` cho app và sandbox | **Xong** — chưa apply |
 | 5. Kiểm tra cục bộ: build 2 image, chạy test trong container, chạy thử 2 container, `helm lint`/`template`, kiểm schema | **Xong** — Docker + kaniko build được, 460 test pass trên Linux, kubeconform hợp lệ hết |
 | 6. Tách repo GitOps `hoango277/K8s-Hub-Gitops` (chart, values, sandbox, Argo CD) và đẩy lên GitHub | **Xong** (30/11/2026) — commit `07233e2`; bản clone ở `D:/SCHOOL/K8s-Hub-Gitops` |
-| 7. Cài lên lab1 (tạo Secret, credential Jenkins, apply Argo CD) | **Đang làm** — Jenkins xong: build `main #1` (01/12/2026) đẩy 2 image và commit tag `0d9f08a` vào repo GitOps (còn thiếu plugin JUnit). Còn: package GHCR Public, Secret + CSDL, token đọc repo cho Argo CD, apply `argocd/` |
+| 7. Cài lên lab1 (tạo Secret, credential Jenkins, apply Argo CD) | **Xong** (người dùng, 01–02/12/2026; kiểm qua SSH 06/12) — Jenkins commit `2e3f420` (`ci: deploy k8s-hub d4919eb to lab1`); Argo CD `k8s-hub` + `k8s-hub-sandbox` Synced/Healthy; frontend NodePort 30800, backend ClusterIP 8000. Webhook RCA trỏ Service (`deploy/rca-lab/base.yaml`) đã apply 06/12/2026 |
 
 ## Hai repo
 
@@ -146,7 +146,7 @@ Groovy; giả lập bước đổi tag với `alpine/git` + `yq` trên bản sao
 3. Jenkins: credential `k8shub-cicd`, job Multibranch trỏ vào repo app, quét định kỳ (GitHub khó gọi tới lab1).
 4. `kubectl apply -f argocd/` của repo GitOps (thêm credential repo vào Argo CD nếu repo private).
 5. Sau khi backend chạy thành pod: đổi URL webhook trong `deploy/rca-lab/base.yaml` sang
-   `http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` (bỏ phụ thuộc IP máy dev — rủi ro 000).
+   `http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` (bỏ phụ thuộc IP máy dev) — **đã làm**, apply 06/12/2026.
 
 ## Không làm
 

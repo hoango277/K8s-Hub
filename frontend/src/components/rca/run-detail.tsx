@@ -27,11 +27,14 @@ import { hasRole } from "@/lib/roles";
 import type { RcaRun } from "@/types/rca";
 
 // Shown greyed out until the backend reports them, so progress reads as a checklist.
+// The keys are the ones backend/app/modules/rca/pipeline.py passes to on_step(), in
+// that order; tests/unit/test_rca_steps_contract.py fails when the two drift apart
+// (they did once: the detect step was renamed and its row never left "pending").
 const STEPS = [
   { key: "snapshot", label: "Read the cluster" },
+  { key: "dependencies", label: "Find which services call which" },
   { key: "events", label: "Collect Kubernetes events" },
-  { key: "detect_state", label: "Check pods, workloads, nodes and changes" },
-  { key: "detect_telemetry", label: "Look for anomalies in metrics, logs and traces" },
+  { key: "detect", label: "Look for anomalies in state, changes, metrics, logs and traces" },
   { key: "graph", label: "Link events with causal rules" },
   { key: "rank", label: "Rank root-cause candidates" },
 ];
@@ -304,9 +307,13 @@ function Loaded({ run }: { run: RcaRun }) {
 
 function Progress({ run }: { run: RcaRun }) {
   const reported = new Map(run.steps.map((s) => [s.key, s]));
+  // A step this page doesn't know (the periodic scan's, or a new one) is still shown,
+  // after the known ones: hiding it would hide where a failed run stopped.
+  const known = new Set(STEPS.map((s) => s.key));
+  const rows = [...STEPS, ...run.steps.filter((s) => !known.has(s.key))];
   return (
     <ol aria-label="Progress" aria-live="polite" className="space-y-2 rounded-lg border bg-[var(--card)] p-4">
-      {STEPS.map((step) => {
+      {rows.map((step) => {
         const s = reported.get(step.key);
         const failedHere = run.status === "failed" && s?.status === "running";
         return (
