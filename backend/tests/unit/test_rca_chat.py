@@ -248,4 +248,6 @@ def test_who_sees_which_run():
     sql = str(access.visible_to(user).compile(compile_kwargs={"literal_binds": True}))
     assert "requested_by" in sql and "trig IN ('alert', 'scan')" in sql
     engineer = NS(id=uuid.uuid4(), role="engineer")
-    assert str(access.visible_to(engineer).compile()) == "true"
+    assert str(access.visible_to(engineer).compile()) == "false"  # no namespace grants
+    admin = NS(id=uuid.uuid4(), role="admin")
+    assert str(access.visible_to(admin).compile()) == "true"

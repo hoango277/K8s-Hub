@@ -20,7 +20,20 @@ class ToolInputError(ValueError):
 
 
 def allowed_namespaces() -> list[str]:
-    return list(get_settings().K8S_ALLOWED_NAMESPACES or [])
+    from app.core.permissions import namespace_scope
+
+    scope = namespace_scope(settings=get_settings())
+    if scope == frozenset():
+        raise ToolInputError("This user has no namespace grants. Ask an administrator.")
+    return sorted(scope) if scope is not None else []
+
+
+def check_cluster_access() -> None:
+    from app.core.permissions import current_actor
+
+    actor = current_actor()
+    if get_settings().SECURITY_HARDENED and actor is not None and actor.role != "admin":
+        raise ToolInputError("Cluster-scoped reads require an administrator.")
 
 
 def check_namespace(namespace: str) -> str:

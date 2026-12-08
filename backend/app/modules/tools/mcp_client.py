@@ -14,6 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
+
+from app.core.config import get_settings
+from app.modules.tools.redact import redact_external_text, redact_object
 
 TIMEOUT = 20.0
 MAX_OUTPUT = 8000
@@ -21,6 +25,15 @@ MAX_OUTPUT = 8000
 
 class McpError(RuntimeError):
     """The server is unreachable, refused, or the tool failed. Message is user-facing."""
+
+
+def check_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise McpError("MCP requires an HTTP(S) URL without embedded credentials, query or fragment.")
+    settings = get_settings()
+    if settings.SECURITY_HARDENED and url not in settings.MCP_ALLOWED_URLS:
+        raise McpError("MCP endpoint is not in the startup MCP_ALLOWED_URLS allowlist.")
 
 
 @dataclass
@@ -32,12 +45,20 @@ class RemoteTool:
 
 
 def _client(url: str, token: str | None):
+    import httpx2
     from mcp import Client
-    from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+    from mcp.client.streamable_http import streamable_http_client
 
-    if not token:
-        return Client(url, read_timeout_seconds=TIMEOUT)
-    http = create_mcp_http_client(headers={"Authorization": f"Bearer {token}"})
+    check_url(url)
+
+    async def check_request(request):
+        check_url(str(request.url))
+
+    http = httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {token}"} if token else {},
+        follow_redirects=False, trust_env=False, timeout=TIMEOUT,
+        event_hooks={"request": [check_request]},
+    )
     return Client(streamable_http_client(url, http_client=http), read_timeout_seconds=TIMEOUT)
 
 
@@ -61,7 +82,7 @@ async def list_tools(
         real = _unwrap(exc)
         if isinstance(real, (KeyboardInterrupt, SystemExit)):
             raise
-        raise McpError(f"Could not list tools from {url}: {type(real).__name__}: {real}") from real
+        raise McpError(redact_external_text(f"Could not list tools from {url}: {type(real).__name__}: {real}")) from real
     return [
         RemoteTool(
             name=t.name,
@@ -79,10 +100,10 @@ def _text_of(result: Any) -> str:
     parts: list[str] = []
     for item in getattr(result, "content", None) or []:
         text = getattr(item, "text", None)
-        parts.append(text if text is not None else f"[{getattr(item, 'type', 'content')}]")
+        parts.append(redact_external_text(text) if text is not None else f"[{getattr(item, 'type', 'content')}]")
     if not parts and getattr(result, "structured_content", None) is not None:
-        parts.append(str(result.structured_content))
-    out = "\n".join(parts).strip() or "(the tool returned no content)"
+        parts.append(str(redact_object(result.structured_content)))
+    out = redact_external_text("\n".join(parts).strip()) or "(the tool returned no content)"
     return out if len(out) <= MAX_OUTPUT else out[:MAX_OUTPUT] + "\n… (output cut)"
 
 
@@ -98,11 +119,25 @@ async def call_tool(
         real = _unwrap(exc)
         if isinstance(real, (KeyboardInterrupt, SystemExit)):
             raise
-        raise McpError(f"Calling {name} on {url} failed: {type(real).__name__}: {real}") from real
+        raise McpError(redact_external_text(f"Calling {name} on {url} failed: {type(real).__name__}: {real}")) from real
     text = _text_of(result)
     if getattr(result, "is_error", False):
         raise McpError(f"The tool {name} reported an error: {text}")
     return text
+
+
+async def verify_pin(url: str, name: str, fingerprint: str, token: str | None = None) -> None:
+    """Refresh the remote declaration before a call; never silently trust a changed schema."""
+    from app.modules.tools.mcp import tool_fingerprint
+
+    if not get_settings().SECURITY_HARDENED:
+        return
+    for tool in await list_tools(url, token):
+        if tool.name == name:
+            if tool_fingerprint(url, name, tool.description, tool.input_schema) == fingerprint:
+                return
+            break
+    raise McpError("Remote MCP definition changed or disappeared; refresh and review the tool.")
 
 
 __all__ = ["McpError", "RemoteTool", "call_tool", "list_tools"]

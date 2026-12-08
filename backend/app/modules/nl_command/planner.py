@@ -49,6 +49,8 @@ class K8sOp:
     query: list[list[Any]] = field(default_factory=list)
     # Where to GET the object before/after, for the diff. None = same as path.
     read_path: str | None = None
+    # Populated before dry-run; enforced again by the API server during execution.
+    preconditions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -388,7 +390,7 @@ def _floating_images(docs: list[dict[str, Any]]) -> list[tuple[str, str]]:
 
 
 def plan_mcp(
-    *, server_id: str, server: str, url: str, tool: str, args: dict[str, Any]
+    *, server_id: str, server: str, url: str, tool: str, args: dict[str, Any], fingerprint: str | None = None
 ) -> ActionPlan:
     """A call to an external MCP tool an engineer marked "requires approval".
 
@@ -400,7 +402,7 @@ def plan_mcp(
         title=f"Call {tool} on MCP server {server}"[:300],
         danger="caution",
         target=f"mcp:{server}/{tool}",
-        mcp={"server_id": server_id, "server": server, "url": url, "tool": tool, "args": args},
+        mcp={"server_id": server_id, "server": server, "url": url, "tool": tool, "args": args, "fingerprint": fingerprint},
         verify={"type": "call_ok"},
         notes=[
             "External tool: K8s-Hub can't dry-run it or know what it changes. "

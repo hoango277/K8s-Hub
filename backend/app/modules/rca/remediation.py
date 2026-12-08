@@ -237,7 +237,11 @@ async def propose(
     from app.services import approval_service as approvals  # it imports the executor stack
 
     plan = await build_plan(fix)
-    actor = approvals.Actor(id=requested_by, email=email, role="user")
+    from app.core.permissions import current_actor
+
+    current = current_actor()
+    role = current.role if current is not None and current.id == requested_by else "user"
+    actor = approvals.Actor(id=requested_by, email=email, role=role)
     return await approvals.propose(
         plan, actor=actor, source="rca", request_text=request_text, risk_flags=risk_flags
     )

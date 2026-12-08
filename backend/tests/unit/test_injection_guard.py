@@ -238,4 +238,5 @@ async def test_custom_tool_read_output_is_still_wrapped() -> None:
             {"name": "kubectl", "args": {"arguments": "get pods"}, "id": "k1"},
         ]),
     ]})
-    assert out["messages"][-1].content.startswith('<tool_output tool="kubectl" trust="untrusted">')
+    assert out["messages"][-1].content.startswith('<tool_output tool="kubectl" trust="untrusted"')
+    assert out["messages"][-1].additional_kwargs["security"]["status"] == "unscanned"

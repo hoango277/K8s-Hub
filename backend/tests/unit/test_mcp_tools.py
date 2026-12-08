@@ -132,10 +132,11 @@ async def test_a_tool_needing_approval_proposes_instead_of_calling(live_registry
         "url": "http://demo/mcp",
         "tool": "add",
         "args": {"a": 2, "b": 3},
+        "fingerprint": _record().fingerprint,
     }
 
 
-async def test_a_tool_without_approval_is_called_directly(live_registry, monkeypatch):
+async def test_a_tool_without_approval_is_called_directly(live_registry, monkeypatch, reviewed_remote):
     from app.services import tool_service
 
     calls = []
@@ -179,7 +180,7 @@ async def test_an_approved_call_shows_the_exact_arguments_and_runs():
     assert '+  "a": 2,' in result.diff and "no dry-run" in result.output
 
 
-async def test_executor_calls_the_server_with_its_current_token(monkeypatch):
+async def test_executor_calls_the_server_with_its_current_token(monkeypatch, live_registry, reviewed_remote):
     from app.modules.nl_command import executor
     from app.services import tool_service
 
@@ -192,10 +193,21 @@ async def test_executor_calls_the_server_with_its_current_token(monkeypatch):
 
     monkeypatch.setattr(tool_service, "server_token", fake_token)
     monkeypatch.setattr(mcp_client, "call_tool", fake_call)
+    rec = _record(enabled=True, requires_approval=True)
+    live_registry.set_mcp_tools("demo", [rec])
     plan = plan_mcp(
-        server_id="x", server="demo", url="http://demo/mcp", tool="add", args={"a": 2, "b": 3}
+        server_id=rec.server_id, server="demo", url="http://demo/mcp", tool="add", args={"a": 2, "b": 3}, fingerprint=rec.fingerprint
     )
     assert await executor.execute(plan) == (True, "5")
+
+
+@pytest.fixture
+def reviewed_remote(monkeypatch):
+    async def declarations(*args, **kwargs):
+        rec = _record()
+        return [mcp_client.RemoteTool(rec.tool, rec.description, rec.input_schema, True)]
+
+    monkeypatch.setattr(mcp_client, "list_tools", declarations)
 
 
 def test_model_is_not_told_an_mcp_call_was_dry_run():

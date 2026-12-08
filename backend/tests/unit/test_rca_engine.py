@@ -460,7 +460,7 @@ def test_report_respects_the_tool_budget_and_wraps_tool_output(monkeypatch):
     monkeypatch.setattr(report, "get_callback_handler", lambda **_: None)
     monkeypatch.setattr(
         report, "get_settings",
-        lambda: SimpleNamespace(RCA_LLM_TOOL_BUDGET=2, llm_default_provider=lambda: "groq"),
+        lambda: SimpleNamespace(RCA_LLM_TOOL_BUDGET=2, PROMPT_GUARD_MODE="shadow", llm_default_provider=lambda: "groq"),
     )  # fmt: skip
 
     out = asyncio.run(report._ask_model(run, hyps, trace_id="t", provider=None, model=None))

@@ -168,6 +168,11 @@ async def analyze(
     start = end - timedelta(minutes=minutes)
     focus = _focus(namespace)
     target = target_entity(focus, target_kind, target_name) if focus else None
+    from app.modules.tools.guard import allowed_namespaces, check_namespace
+
+    permitted = set(allowed_namespaces()) or None
+    if focus:
+        check_namespace(focus)
 
     await on_step("snapshot", "Reading the cluster", "running")
     snap = await snapshot.take()
@@ -185,6 +190,8 @@ async def analyze(
     # Groot builds the dependency graph AROUND the alerted service: the focus
     # namespace plus whatever its workloads call, two hops out.
     scope = topo.dependency_namespaces({focus}) if focus else None
+    if permitted is not None:
+        scope = permitted if scope is None else scope & permitted
     await on_step(
         "dependencies",
         f"{len(topo.dependencies)} service dependencies; analysing "
@@ -217,6 +224,8 @@ async def analyze(
     # name ("connection refused to pg-rw.database…"): analyse those namespaces too.
     if scope is not None:
         extra = topo.dependency_namespaces({focus}) - scope
+        if permitted is not None:
+            extra &= permitted
         if extra:
             more, more_warnings = await events_store.in_window(
                 sorted(extra), start, end, snap.events
@@ -397,8 +406,10 @@ async def _save_analysis(run_id: uuid.UUID, analysis: Analysis) -> None:
         run = await db.get(RcaRun, run_id)
         if run is None:
             return
-        run.graph = analysis.graph_json()
-        run.warnings = analysis.warnings
+        from app.modules.tools.redact import redact_object
+
+        run.graph = redact_object(analysis.graph_json())
+        run.warnings = redact_object(analysis.warnings)
         for h in analysis.hypotheses:
             db.add(
                 RcaHypothesis(

@@ -99,7 +99,11 @@ def _args_schema(d: CustomToolDef) -> type[BaseModel]:
 
 def build_spec(d: CustomToolDef) -> ToolSpec:
     async def run(arguments: str, config: RunnableConfig) -> str:
+        from app.core.config import get_settings
         from app.modules.tools.builtin.actions import propose
+
+        if get_settings().SECURITY_HARDENED and not get_settings().SECURITY_ALLOW_FREEFORM_ACTIONS:
+            return "Free-form commands are disabled by security policy."
 
         try:
             tokens = intent.split_arguments(d.command, arguments)

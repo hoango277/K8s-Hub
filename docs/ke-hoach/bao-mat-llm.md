@@ -1,5 +1,15 @@
 # Kế hoạch: bảo mật request cho LLM — chống prompt injection gián tiếp
 
+**Cập nhật mã nguồn ngày 08/12/2026:** đã bổ sung phân quyền namespace theo người dùng,
+redaction trước callback/SSE, ràng buộc plan/approval, provenance qua các lượt,
+MCP pinning và cấu hình reader/executor/admission/egress. Service Prompt Guard đã có
+mã nguồn nhưng chưa chạy với trọng số thật. Cập nhật 09/12: đã kiểm chứng riêng
+approval/executor/RBAC/NetworkPolicy/Gatekeeper trên lab1 trong các namespace thử;
+web chính vẫn chạy image và RBAC cũ, chưa triển khai các thay đổi này.
+Xem [biên bản kiểm tra](../security/verification-results.txt),
+[threat model](../security/threat-model.txt) và [kịch bản test](../security/deploy-and-test.txt).
+Các mốc bên dưới giữ lại lịch sử kế hoạch tháng 10, không thay thế biên bản hiện tại.
+
 *Phạm vi chọn ngày 02/10/2026: tập trung **prompt injection gián tiếp** (OWASP LLM01:2025);
 rate limit, khoá tạm khi sai mật khẩu và che dữ liệu nhạy cảm trước khi gửi LLM **hoãn lại** ("tính sau").
 Đây là **kế hoạch**; những gì chạy thật ghi ở `docs/hien-trang-codebase.md` mục 3.11.*

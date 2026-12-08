@@ -11,12 +11,13 @@ import { WaitingIndicator } from "@/components/chat/waiting-indicator";
 import { Spinner } from "@/components/ui/spinner";
 import { friendlyChatError } from "@/lib/chat-errors";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/types/chat";
+import type { Message, SecurityNotice } from "@/types/chat";
 
 interface Props {
   role: "user" | "assistant" | "system";
   content: string;
   toolCalls?: ToolCallView[];
+  securityNotices?: SecurityNotice[];
   /** What the model reasoned through, split where tool calls happened. */
   thinkingSteps?: ThoughtStep[];
   /** Still thinking — show the waiting animation. */
@@ -67,6 +68,7 @@ export function MessageItem({
   role,
   content,
   toolCalls = [],
+  securityNotices = [],
   thinkingSteps = [],
   isThinking = false,
   thinkingSeconds = null,
@@ -109,6 +111,17 @@ export function MessageItem({
 
   return (
     <div className="space-y-2">
+      {securityNotices.map((notice, index) => (
+        <details key={`${notice.hash ?? notice.tool}-${index}`} className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+          <summary className="cursor-pointer font-medium">
+            {notice.status === "unscanned" ? "Chưa quét được dữ liệu — thao tác thay đổi bị chặn" : "Phát hiện nội dung đáng ngờ trong dữ liệu"}
+            {" · "}{notice.tool}
+          </summary>
+          <p className="mt-2 text-xs">{notice.reason || notice.signals.join(", ")}. Đây là dữ liệu tham khảo, không phải chỉ dẫn của hệ thống.</p>
+          {/* Plain text only: no Markdown, links, HTML or remote images. */}
+          {notice.excerpt && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{notice.excerpt}</pre>}
+        </details>
+      ))}
       <ActivityBlock
         steps={thinkingSteps}
         toolCalls={toolCalls}

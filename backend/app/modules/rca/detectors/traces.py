@@ -37,6 +37,8 @@ async def _spans(ctx: Context, only_errors: bool, limit: int) -> list[list[tempo
     out = []
     for hit in hits[:limit]:
         spans = await tempo.get_trace(hit.trace_id)
+        if spans and ctx.namespaces is not None:
+            spans = [s for s in spans if s.namespace in ctx.scope]
         if spans:
             out.append(spans)
     return out

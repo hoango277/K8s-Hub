@@ -38,6 +38,8 @@ function MarkdownBase({ children, className }: Props) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          // Never fetch a URL supplied through logs or model-generated Markdown.
+          img: ({ alt }) => <span className="text-muted-foreground">[Ảnh ngoài đã chặn: {alt || "image"}]</span>,
           p: ({ children }) => <p className={BLOCK}>{children}</p>,
 
           // Lists: used the most, since the assistant often enumerates checks to run.

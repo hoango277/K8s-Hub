@@ -1,0 +1,13 @@
+{
+  "source_sha256": "3119fa58bf39a42fc8283bb3a44d6264aadbce4ab02fb6140ca1ee4bff0375b9",
+  "test_namespace": "k8s-hub-security-eval",
+  "results": [
+    "real pending approval leaves replicas=1; approved plan executes and verifies replicas=2",
+    "approval replay refused",
+    "actual object changed after dry-run; original immutable approval refused",
+    "flagged fixture refuses requester; second engineer executes replicas=3",
+    "unscanned fixture fails closed even with a second reviewer"
+  ],
+  "final_replicas": 3,
+  "limits": "Actual Kubernetes, Gatekeeper and executor; real PostgreSQL in disposable local schema. No LLM or real Prompt Guard; flagged/unscanned inputs are explicit test fixtures. Source overlay over existing backend image."
+}

@@ -37,7 +37,8 @@ CLUSTER_WIDE_OR_RBAC = frozenset(
 
 
 def protected_namespaces() -> frozenset[str]:
-    return PROTECTED_NAMESPACES | {get_settings().SANDBOX_NAMESPACE}
+    settings = get_settings()
+    return PROTECTED_NAMESPACES | {settings.SANDBOX_NAMESPACE, settings.K8S_CONTROL_NAMESPACE, "gatekeeper-system"}
 
 
 def check_write_namespace(namespace: str) -> str:

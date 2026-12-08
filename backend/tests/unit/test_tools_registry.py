@@ -12,6 +12,13 @@ from app.modules.tools.registry import ToolRegistry
 from app.modules.tools.schema import Danger
 
 
+@pytest.fixture
+def freeform_opt_in(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "SECURITY_ALLOW_FREEFORM_ACTIONS", True)
+
+
 def _kubectl(**kw) -> CustomToolDef:
     return CustomToolDef(
         name="kubectl",
@@ -115,7 +122,7 @@ def test_namespace_of(args, ns):
     assert intent.namespace_of(intent.split_arguments("kubectl", args)) == ns
 
 
-async def test_custom_tool_read_runs_in_the_sandbox(monkeypatch):
+async def test_custom_tool_read_runs_in_the_sandbox(monkeypatch, freeform_opt_in):
     from app.modules.sandbox.base import ExecResult
     from app.modules.tools import custom
 
@@ -132,7 +139,7 @@ async def test_custom_tool_read_runs_in_the_sandbox(monkeypatch):
     assert "pod-a Running" in out and "exit 0" in out
 
 
-async def test_custom_tool_change_is_proposed_not_run(monkeypatch):
+async def test_custom_tool_change_is_proposed_not_run(monkeypatch, freeform_opt_in):
     from app.modules.tools import custom
     from app.modules.tools.builtin import actions
 
@@ -156,7 +163,7 @@ async def test_custom_tool_change_is_proposed_not_run(monkeypatch):
     assert plan.danger == "dangerous" and plan.namespace == "shop"
 
 
-async def test_custom_tool_refuses_changes_in_protected_namespaces():
+async def test_custom_tool_refuses_changes_in_protected_namespaces(freeform_opt_in):
     from app.modules.tools import custom
 
     spec = custom.build_spec(_kubectl())

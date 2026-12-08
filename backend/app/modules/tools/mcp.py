@@ -20,6 +20,8 @@ that is already running.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -27,6 +29,7 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 
+from app.modules.tools.redact import redact_external_text
 from app.modules.tools.schema import Category, Danger, ToolSpec
 
 # Tool names providers accept (OpenAI/Groq/Gemini): letters, digits, _ and -, ≤64.
@@ -54,6 +57,15 @@ class McpToolRecord:
     def name(self) -> str:
         return mcp_tool_name(self.server_name, self.tool)
 
+    @property
+    def fingerprint(self) -> str:
+        return tool_fingerprint(self.server_url, self.tool, self.description, self.input_schema)
+
+
+def tool_fingerprint(url: str, name: str, description: str, schema: dict) -> str:
+    payload = json.dumps([url, name, description, schema], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
 
 def build_spec(rec: McpToolRecord) -> ToolSpec:
     name = rec.name
@@ -67,6 +79,14 @@ def build_spec(rec: McpToolRecord) -> ToolSpec:
         current = registry.mcp_record(name)  # the policy NOW, not when built
         if current is None or not current.enabled:
             return f"The MCP tool {name} is disabled."
+        if current.fingerprint != rec.fingerprint:
+            return "MCP tool definition changed; refresh and review it before calling again."
+        from app.core.config import get_settings
+        from app.core.permissions import current_actor
+
+        actor = current_actor()
+        if get_settings().SECURITY_HARDENED and actor is not None and actor.role != "admin":
+            return "External MCP tools require an administrator; namespace scope is not delegated."
         if current.requires_approval:
 
             async def build():  # noqa: ANN202 - matches propose()'s callable
@@ -76,6 +96,7 @@ def build_spec(rec: McpToolRecord) -> ToolSpec:
                     url=current.server_url,
                     tool=current.tool,
                     args=kwargs,
+                    fingerprint=current.fingerprint,
                 )
 
             return await propose(build, source=name, config=config)
@@ -84,6 +105,7 @@ def build_spec(rec: McpToolRecord) -> ToolSpec:
 
         try:
             token = await tool_service.server_token(current.server_id)
+            await mcp_client.verify_pin(current.server_url, current.tool, current.fingerprint, token)
             return await mcp_client.call_tool(current.server_url, current.tool, kwargs, token)
         except (mcp_client.McpError, LookupError) as exc:
             return str(exc)
@@ -96,7 +118,7 @@ def build_spec(rec: McpToolRecord) -> ToolSpec:
     )
     tool = StructuredTool(
         name=name,
-        description=(
+        description=redact_external_text(
             f"{rec.description or f'Tool {rec.tool}'} (external MCP server {rec.server_name}; "
             f"{approval})"
         )[:1024],

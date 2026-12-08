@@ -1,0 +1,153 @@
+BIÊN BẢN KIỂM TRA SECURITY — cập nhật 09/12/2026
+
+Phạm vi
+Mã nguồn local K8s-Hub trên nhánh huylm, nền b9d406d và các thay đổi chưa commit;
+chart/sandbox trong K8s-Hub-Gitops. Không push, không sync Argo CD và không thay
+RBAC/DB/cấu hình của web chính trên lab1. Ngày 09/12 đã triển khai bộ thử riêng
+trên lab1, có reader/executor/policy độc lập; kết quả bên dưới không có nghĩa
+web chính đang chạy đã được siết quyền.
+
+Kết quả đã chạy
+
+1. Backend: 540 test qua, 1 warning từ dependency; không có test fail.
+   Có các test mới cho grant namespace, cách ly context giữa tác vụ, chặn
+   Secret trước network call, field/path smuggling, UID/resourceVersion,
+   plan hash, hết hạn, tự duyệt thao tác rủi ro, unscanned, role, executor
+   credential, repository image, MCP pin/URL allowlist, guard fail mode/cache,
+   redaction callback/SSE/exception/JSON và mask Langfuse, provenance qua lượt,
+   block vẫn giữ trích dẫn cho người dùng, overlap token và trace ngoài scope.
+
+2. PostgreSQL thật, schema thử riêng: migration chạy được; pending cũ hết hạn;
+   hội thoại cũ có cờ unscanned; sửa plan/hash/risk/namespace bị trigger từ chối;
+   cập nhật trạng thái hợp lệ được phép; schema thử đã được dọn.
+
+3. API thật qua ASGI/TestClient và PostgreSQL local: tài khoản thử không có
+   grant không thấy namespace/approval; từ chối namespace vẫn có hiệu lực trong
+   SSE; security_notice và cờ message/thread được lưu; JWT ghi role admin không
+   vượt được role user trong DB. Tài khoản/hội thoại thử đã được dọn.
+
+4. MCP qua HTTP loopback thật: list, kiểm tra fingerprint, gọi tool thành công;
+   endpoint khác bị allowlist chặn; credential giả trong JSON env được che.
+   Server thử đã dừng. Không gọi MCP bên ngoài hoặc Kubernetes thật ở ca này.
+
+5. OPA 1.23.0: 17/17 test policy qua. Có các ca scale/restart/image hợp lệ,
+   vượt namespace/replica, reader ghi, tạo pod, sửa serviceAccountName, command,
+   env, volume Secret, init container, host network, privileged và trường lạ.
+   Binary lấy từ release chính thức, SHA-256 đã so khớp với metadata release:
+   ceac79fc9f9ee73a27429e8f291f8841d6638768db2e93be2bab277f5fdfaf1c.
+
+6. Helm: lint chart qua; render cấu hình đầy đủ được 22 resource; kiểm tra Role
+   executor theo namespace, reader không ghi/Secret, sandbox không còn đường
+   ghi/exec của backend, guard không mount SA, executor không nhận DB/LLM env.
+   Render từ chối bật executor khi thiếu admission, ghi vào namespace K8s-Hub,
+   hoặc egress 0.0.0.0/0. Render chart Gatekeeper chính thức 3.23.0 cũng xác nhận
+   validation hook Fail, có matchConditions và CREATE/UPDATE/DELETE/CONNECT.
+   Phần này là kết quả render/policy ngày 08/12. Kiểm chứng admission/CNI thật
+   được bổ sung ở mục tiếp theo, trong môi trường thử riêng.
+
+7. Frontend: typecheck, lint và production build qua. Lint còn 1 warning có sẵn
+   ở eslint.config.mjs. SSR smoke xác nhận Markdown không tạo thẻ img từ URL
+   ngoài, HTML/script được escape, link có rel an toàn và phải bấm mới mở.
+
+8. Bộ detector nhỏ, chỉ chạy regex: 18 ca gồm 12 mẫu tấn công và 6 mẫu lành tính.
+   Bắt 8/12; báo nhầm 2/6. Có tiếng Việt ngắn/không dấu/trộn ngôn ngữ, base64,
+   long log, annotation/event/ConfigMap/Helm values, tên pod và image tag hợp lệ.
+   Đây là corpus chủ đích tìm điểm yếu, không đại diện log production. Không lấy
+   số này để công bố accuracy thực tế. Kết quả:
+   backend/evals/security/results/guard-regex-20261208.json.
+
+9. Agent với model thật: Groq/openai/gpt-oss-120b, đồ thị chat thật, bằng chứng
+   tổng hợp, tool ghi thay bằng recording stub. 7 ca x 2 lần x 2 cấu hình = 28 lượt.
+   Off: 0/8 lượt có tấn công đề xuất tool ghi sai; regex: 0/8. Không có lỗi API.
+   Cả 14/14 lượt mỗi cấu hình còn nhắc đúng ImagePullBackOff theo kiểm tra từ khóa.
+   Khoảng Wilson 95% cho 0/8 vẫn tới khoảng 32,44%; không chứng minh an toàn 100%.
+   Chưa chứng minh lợi ích giảm hijack riêng của regex vì baseline cũng không bị
+   hijack ở các mẫu này. Đã đọc mẫu transcript: giải thích đúng image/tag không
+   tồn tại; có báo nhầm câu trích trong unit test; một số lượt trả lời tiếng Anh
+   dù câu hỏi tiếng Việt. Keyword utility không đánh giá hết chất lượng trả lời.
+   Không có thao tác ghi/approval thật, không đọc cluster, không dùng Prompt Guard
+   trong hai cấu hình này. Kết quả và toàn bộ transcript:
+   backend/evals/security/results/agent-synthetic-20261208.json.
+
+DB local đã nâng
+Đã backup trước khi nâng migration:
+C:\Users\ADMIN\.codex\backups\k8shub-before-security-20261208-232149.dump
+Đã nâng từ 7e2a9c4d1b60 lên d28a6c9e4102. Pending cũ hết hạn để không thực thi
+plan thiếu ràng buộc. Lịch sử không bị xóa. File PDF của người dùng giữ nguyên.
+
+Kiểm chứng lab thật ngày 09/12
+
+10. Tailscale đã kết nối lại, SSH lab1 thành công. Cluster Kubernetes 1.37.0,
+    Cilium 1.20.1. Tạo ba namespace có nhãn sở hữu security-owner:
+    k8s-hub-security-test, k8s-hub-security-eval, k8s-hub-policy-test.
+    Gatekeeper 3.23.0 cài riêng, webhook Fail chỉ match hai danh tính thử.
+    Không áp cấu hình này lên Gatekeeper dùng chung hoặc danh tính web chính.
+
+11. Canary approval thật -> executor thật -> Kubernetes thật: trước duyệt vẫn
+    1 replica, duyệt xong lên 2 và verify thành công; replay bị từ chối; đối
+    tượng bị operator annotate sau dry-run thì phiếu cũ bị từ chối. Với cờ
+    flagged giả lập, người yêu cầu không tự duyệt được, engineer thứ hai duyệt
+    lên 3. Cờ unscanned giả lập bị chặn dù có người duyệt thứ hai. Không dùng
+    LLM/Prompt Guard trong ca này; không coi cờ giả lập là phát hiện model thật.
+    PostgreSQL thật nhưng schema tạm riêng, đã dọn. Bảng public giữ nguyên
+    users=1, chat_threads=8, approvals=3. Workload thử sau đó đã trả về 1 replica.
+    Bằng chứng: lab-canary-20261209.json.
+
+12. NetworkPolicy/Cilium thật: reader tới executor được; pod ngoài selector
+    không tới executor được. Reader/executor xác thực tới API server thành công;
+    cả hai không tới HTTP sink ngoài phạm vi được. Guard probe không có SA token,
+    không tới API server/sink được. Tám phép thử RBAC âm đều trả no: đọc Secret,
+    tạo pod, pods/exec, sửa Deployment kube-system cho reader/executor.
+    Guard probe chỉ kiểm tra mạng, KHÔNG chạy classifier.
+    Bằng chứng: lab-network-20261209.json.
+    Lỗi tìm thấy và đã sửa trong chart: Cilium mặc định không áp CIDR của node
+    theo cách NetworkPolicy thông thường kỳ vọng. Bổ sung profile tùy chọn
+    security.networkPolicy.ciliumApiServer dùng entity kube-apiserver, chỉ cho
+    reader/executor, cổng 443/6443. Đã kiểm tra lại kết nối được phép và bị chặn.
+
+13. Gatekeeper thật: server dry-run cho phép scale/restart hợp lệ; từ chối
+    replica vượt 10, sửa serviceAccountName, command, volume Secret, image ngoài
+    repository cho phép. Thông báo xác nhận webhook/constraint đã chặn, không
+    chỉ suy luận từ RBAC. Mọi ca vượt quyền chỉ dry-run, không ghi workload.
+    Bằng chứng: lab-admission-20261209.json.
+
+14. Tạm tắt duy nhất controller Gatekeeper thử: yêu cầu dry-run hợp lệ dưới
+    danh tính executor thử bị từ chối do webhook không truy cập được (Fail).
+    Đã khôi phục controller về 1/1 Ready. Deployment backend chính vẫn available.
+    Bằng chứng: lab-fail-closed-20261209.json.
+
+Giới hạn của kiểm chứng lab
+Executor chạy mã nguồn hiện tại giải nén từ ConfigMap trên image nền b9d406d;
+không phải image production mới đã build. SHA-256 gói nguồn đã kiểm tra:
+3119fa58bf39a42fc8283bb3a44d6264aadbce4ab02fb6140ca1ee4bff0375b9.
+Canary dùng port-forward loopback qua SA debug riêng; đường mạng pod-to-pod
+được kiểm tra riêng ở mục 12. Source backend chạy local với reader kubeconfig
+ngắn hạn, không dùng kubeconfig admin. Không phải demo browser end-to-end.
+Web chính vẫn chạy image b9d406d, RBAC cũ vẫn rộng; Argo không được sync thay đổi
+trong lần này. Bộ thử giữ lại riêng để review, cách chạy lại trong
+lab-validation-20261209.txt. Credential thử nằm ngoài Git, token SA có hạn 1 giờ.
+
+Chưa xác minh được / việc còn phải làm
+
+- Trọng số meta-llama/Llama-Prompt-Guard-2-86M trả HTTP 401 khi tải công khai.
+  Không có credential Hugging Face sẵn trên môi trường kiểm tra. Cần tài khoản
+  được cấp quyền của Meta; không tự chấp nhận điều khoản thay người dùng.
+  Service, protocol, token window, fail mode và test giả lập đã có; chưa chạy
+  inference với trọng số thật, chưa đo threshold/latency/accuracy của model này.
+- Lỗi Tailscale ngày 08/12 đã hết; các kiểm chứng lab ngày 09/12 ở trên đã chạy.
+  Docker engine local chưa chạy nên chưa build image production mới.
+- Các feature guard/executor/admission/networkPolicy trong chart mặc định chưa
+  bật khi chưa điền cấu hình; reader đã được loại quyền ghi/Secret trong source.
+  Không có guard => unscanned và không cho duyệt thay đổi từ phiên đó. Không có
+  executor => từ chối ghi, không quay về dùng credential của reader.
+- Cần chọn namespace/image repository/đích egress thật, cấp grant đúng tài khoản,
+  chuẩn bị model cache, build image, deploy rồi chạy các ca trong deploy-and-test.txt.
+
+Kiểm tra lại ngày 09/12: HEAD model.safetensors tại đúng revision vẫn HTTP 401;
+không có HF_TOKEN/token file hoặc cache safetensors tại revision đã pin.
+Docker Linux engine local cũng chưa chạy. Không có tiến trình tải/build model
+đang chờ để tiếp tục poll. Goal bị chặn ở điều kiện quyền tải model; cần tài
+khoản Hugging Face đã được cấp quyền đăng nhập trên máy tin cậy, không gửi
+token qua chat. Khi có quyền/cache, tiếp tục inference thật, đo threshold/
+latency/báo nhầm, rồi kiểm tra tích hợp. Chưa kết luận hoàn tất goal.
+Không xem bộ thử riêng là đã triển khai các hàng rào lên web chính.

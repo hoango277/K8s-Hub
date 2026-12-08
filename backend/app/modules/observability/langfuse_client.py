@@ -56,6 +56,13 @@ _client: Langfuse | None = None
 _init_attempted = False
 
 
+def mask_trace_data(*, data: Any, **_kwargs: Any) -> Any:
+    """Langfuse calls its mask with the keyword argument `data`."""
+    from app.modules.tools.redact import redact_object
+
+    return redact_object(data)
+
+
 # ---------------------------------------------------------------------------
 # Shared TracerProvider
 # ---------------------------------------------------------------------------
@@ -151,6 +158,7 @@ def init_langfuse() -> Langfuse | None:
             environment=config.APP_ENV,
             release="0.1.0",
             tracer_provider=provider,
+            mask=mask_trace_data,
         )
     except Exception:
         # A bad Langfuse configuration must NOT crash the app: better to lose

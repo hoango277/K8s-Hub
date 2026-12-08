@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -43,7 +44,7 @@ def _unauthorized(message: str) -> HTTPException:
 async def get_current_user(
     db: DbSession,
     cred: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> User:
+) -> AsyncIterator[User]:
     """The user behind the access token in the `Authorization` header.
 
     The access token is SELF-VERIFYING (no database lookup to read the role —
@@ -68,7 +69,10 @@ async def get_current_user(
     if user is None or not user.is_active:
         raise _unauthorized("This account no longer exists or has been locked.")
 
-    return user
+    from app.core.permissions import actor_scope
+
+    with actor_scope(user):
+        yield user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

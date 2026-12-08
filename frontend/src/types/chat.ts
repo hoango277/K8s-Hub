@@ -8,6 +8,9 @@
  * the database.
  */
 
+import type { SecurityNoticeEvent } from "@/types/events";
+
+export type SecurityNotice = Omit<SecurityNoticeEvent, "type" | "seq">;
 export type MessageRole = "user" | "assistant" | "system";
 export type MessageStatus = "streaming" | "complete" | "error";
 export type ToolCallStatus = "running" | "ok" | "error";
@@ -60,6 +63,7 @@ export interface Message {
   reasoning: string | null;
   /** The reasoning split around tool calls, in order. Null for older messages. */
   reasoning_steps?: ReasoningStep[] | null;
+  security_flags?: SecurityNotice[] | null;
 
   position: number;
   status: MessageStatus;

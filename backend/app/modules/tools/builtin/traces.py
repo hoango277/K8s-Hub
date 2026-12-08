@@ -33,6 +33,8 @@ async def list_traced_services() -> str:
     Use first when the user names an app loosely ("the checkout service") and
     you need the exact service name for search_traces.
     """
+    if allowed_namespaces():
+        return "Use search_traces with an allowed namespace; the global service catalog is restricted."
     try:
         services = await tempo.list_services()
     except tempo.TempoError as exc:
@@ -90,6 +92,11 @@ async def search_traces(
         return f"No traces matched {query} in the last {since_minutes} minutes."
     lines = [f"{len(hits)} trace(s) matching {query}, last {since_minutes} min, newest first:"]
     for h in sorted(hits, key=lambda h: -h.start_ns):
+        if namespaces:
+            # Search may match a permitted child span while the trace root
+            # belongs to another namespace. Do not expose global root metadata.
+            lines.append(f"- {h.trace_id}: {h.matched_spans} matching span(s) in permitted namespaces")
+            continue
         when = datetime.fromtimestamp(h.start_ns / 1e9, UTC).strftime("%H:%M:%S UTC")
         lines.append(
             f"- {h.trace_id} at {when}: {h.root_service} {h.root_name!r}, "
@@ -105,6 +112,7 @@ async def get_trace(trace_id: str) -> str:
 
     Use after search_traces, or when the user or a log line gives a trace id.
     """
+    allowed = allowed_namespaces()
     try:
         spans = await tempo.get_trace(trace_id)
     except (tempo.TempoError, ValueError) as exc:
@@ -112,7 +120,6 @@ async def get_trace(trace_id: str) -> str:
     if spans is None:
         return f"Tempo has no trace with id {trace_id} (it may have expired)."
 
-    allowed = allowed_namespaces()
     if allowed:
         visible = [s for s in spans if s.namespace in allowed]
         if not visible:

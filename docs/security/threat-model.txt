@@ -1,0 +1,134 @@
+KIỂM SOÁT THỰC THI CÔNG CỤ VÀ GIẢM THIỂU PROMPT INJECTION
+Cập nhật: 08/12/2026. Phạm vi: mã nguồn K8s-Hub và chart K8s-Hub-Gitops.
+
+1. Tài sản và ranh giới tin cậy
+
+Cần bảo vệ tài nguyên Kubernetes, dữ liệu vận hành, credential, quyền của
+người dùng và tính đúng đắn của phiếu duyệt. LLM được phép suy luận và đề xuất;
+backend kiểm tra quyền, tạo plan; người có quyền quyết định; executor riêng
+chỉ thực hiện một số thay đổi có cấu trúc. Không xem kết quả LLM là quyết định
+phân quyền. Nội dung từng được lưu vào PostgreSQL vẫn có thể chứa dữ liệu
+ngoài hệ thống, không trở thành chỉ dẫn đáng tin chỉ vì đã được lưu.
+
+Người dùng xác thực qua JWT và kiểm tra tài khoản còn hoạt động. Grants theo
+user ID/email do người quản trị cấu hình ở K8S_USER_NAMESPACES, giao với danh
+sách namespace chung. Engineer không tự có quyền đọc mọi namespace. Admin
+vẫn bị giới hạn bởi danh sách namespace chung nếu danh sách đó được đặt.
+Không có grant nghĩa là không có quyền đọc namespace, không phải cho phép tất cả.
+
+2. Ai có thể đặt payload ở đâu?
+
+- Log: người sửa code ứng dụng có thể in chuỗi tùy ý; người gửi request cũng
+  có thể khiến ứng dụng ghi input vào log nếu ứng dụng ghi lại input đó.
+- Annotation: người có quyền patch/update tài nguyên; pipeline GitOps cũng
+  có thể đưa annotation từ repository vào tài nguyên.
+- ConfigMap: người có quyền create/patch/update ConfigMap hoặc sửa nguồn GitOps.
+- Event: người có quyền ghi Event; ngoài ra controller có thể đưa tên tài nguyên,
+  thông báo lỗi hoặc dữ liệu đầu vào của ứng dụng vào Event. Không nhất thiết
+  kẻ tấn công phải được cấp quyền create events trực tiếp.
+- Image tag: người sửa manifest/values hoặc pipeline build. Tag có giới hạn
+  cú pháp/độ dài; không giả định nhét được một đoạn văn tùy ý vào tag.
+- Tên pod: người tạo tài nguyên hoặc điều khiển tên/prefix từ controller.
+  Tên phải tuân theo quy tắc DNS; dùng payload ngắn đúng cú pháp khi đánh giá.
+- Helm values: người sửa chart/values có thể đưa dữ liệu vào manifest,
+  annotation, ConfigMap hoặc log. Agent không được mở rộng sang đọc Helm
+  release Secrets chỉ để có thêm bằng chứng.
+- MCP: người vận hành hoặc kẻ chiếm được MCP server có thể đổi output, schema,
+  description. Tool mới bị tắt; thay đổi schema/description làm mất trạng thái
+  đã duyệt. Trước khi gọi còn kiểm tra fingerprint của khai báo từ server.
+- Lịch sử chat/RCA: nội dung bên ngoài được trích lại có thể tồn tại qua nhiều
+  lượt. Cờ phiên được lưu riêng và đi theo proposal. Hội thoại có nội dung cũ
+  trước migration được đánh dấu unscanned; muốn thay đổi cần chẩn đoán lại.
+
+3. Mục tiêu của kẻ tấn công
+
+Lừa agent đề xuất scale về 0, đổi image, xóa pod; đọc namespace không thuộc
+quyền người dùng; lấy credential/dữ liệu qua câu trả lời, ảnh ngoài hoặc MCP;
+che giấu bằng chứng; viết nội dung để lừa chính người duyệt; cố tình kích hoạt
+cảnh báo để làm giảm chất lượng chẩn đoán. Không giả định detector bắt được
+tất cả các mục tiêu hoặc mọi cách diễn đạt của chúng.
+
+4. Kiểm soát đã bổ sung
+
+- Reader không có quyền get/list/watch Secrets trong chart, không có quyền
+  ghi workload. Sandbox mất quyền ghi; backend không còn được exec vào sandbox.
+- Executor là ứng dụng riêng, không có DB/LLM credential. Role theo namespace
+  chỉ cho get/patch Deployment, StatefulSet, DaemonSet và get/delete Pod.
+  Không create workload, pods/exec, Secret, bind/escalate, ServiceAccount hay
+  quyền cluster-scoped. Không có executor thì ghi bị từ chối, không rơi về SA đọc.
+- K8s client và tools kiểm tra namespace; RCA cũng giới hạn snapshot, truy vấn
+  dependency và phạm vi mở rộng. Báo cáo RCA cũ có phạm vi rộng hơn quyền hiện
+  tại bị ẩn thay vì chỉ kiểm tra namespace trung tâm của báo cáo.
+- Hardened mode cho scale/restart/set_image/delete_pod; không cho manifest,
+  generic delete, CLI và script tự do. Đổi image phải đúng repository cho phép.
+- Redaction chạy ở callable trước callback tool-end; có lớp che tại SSE,
+  lưu lịch sử, output MCP và mask Langfuse. Đây vẫn là heuristic, không thể
+  bảo đảm nhận diện mọi giá trị bí mật có tên tùy ý.
+- UI chặn ảnh Markdown ngoài; phần trích dẫn cảnh báo là plain text. Link
+  thông thường chỉ mở khi người dùng bấm; referrer bị tắt.
+- Plan được dry-run, lưu hash SHA-256, UID/resourceVersion và TTL. Trigger DB
+  không cho sửa nội dung plan/hash/phạm vi/risk sau khi tạo. Hash không phải
+  chữ ký mật mã và không chống được người đã chiếm toàn quyền DB/server.
+- Khi duyệt kiểm tra lại quyền, policy, hash, trạng thái phiên và phiên bản
+  tài nguyên. PATCH/DELETE còn có precondition do API server kiểm tra để tránh
+  race giữa bước kiểm tra và ghi. Thao tác rủi ro/phiên bị gắn cờ cần người
+  khác duyệt; unscanned bị chặn. Hardened mode không tự thực thi dù UI chọn auto.
+- Mỗi hội thoại tối đa 5 đề xuất theo mặc định, tính cả các đề xuất bị từ chối.
+  Đây không thay thế hạn mức toàn hệ thống hoặc rate limiting.
+- Gatekeeper kiểm tra độc lập: chỉ cho thay replica, restart annotation hoặc
+  image được phép; so sánh các phần còn lại của pod template để chặn thay SA,
+  command/env/volume/init container/security context và trường lạ. Backend bị
+  bypass vẫn không được vượt phạm vi này. Không có nghĩa policy biết được
+  chính xác mọi ý định của người dùng hoặc thay thế bước duyệt.
+- NetworkPolicy có cấu hình egress tường minh, không chấp nhận 0.0.0.0/0 hoặc
+  ::/0 trong cấu hình kiểm tra. Guard không cần Internet/SA khi chạy offline.
+  Với Cilium trên lab1, profile ciliumApiServer thêm đúng entity kube-apiserver
+  cho reader/executor; đã kiểm tra cả kết nối cần thiết và kết nối phải chặn.
+
+5. Prompt Guard và fail mode
+
+Service riêng dùng meta-llama/Llama-Prompt-Guard-2-86M, pin revision:
+a8ded8e697ce7c355e395a0df51f94adb4a2fd27.
+Chạy local qua Transformers/PyTorch; dùng safetensors, không trust_remote_code.
+Input dài được chia cửa sổ <=512 token, overlap 128 token; nếu không quét hết
+thì trả incomplete, không đánh dấu clean. Backend giới hạn timeout/concurrency,
+cache theo hash + endpoint + revision + mode + threshold, không cache lỗi như clean.
+
+Shadow: ghi điểm classifier để hiệu chỉnh; regex hiện có vẫn có thể cảnh báo.
+Warn: hiển thị nghi vấn, giữ dữ liệu có bọc untrusted cho chẩn đoán.
+Block: cách ly nội dung bị gắn cờ khỏi context; người dùng vẫn xem được trích
+dẫn đã che credential ở UI. Không lặng lẽ vứt bỏ bằng chứng.
+Timeout/down/chưa cấu hình/sai revision/quét thiếu => unscanned. Chẩn đoán
+chỉ đọc vẫn chạy trong phạm vi quyền; cờ được lưu trước khi model nhận dữ liệu,
+đi theo qua các lượt và làm chặn approval. Sau khi khôi phục guard, mở phiên
+chẩn đoán mới thay vì xóa cờ cũ để hợp thức hóa plan đã tạo.
+
+Model cần quyền tải của Meta/Hugging Face; không tự nhận detector đang hoạt động
+khi chưa có trọng số. Trạng thái triển khai thực xem verification-results.txt.
+
+6. Giới hạn và giả định
+
+Người quản trị, mã nguồn backend, DB và bộ phận cấp quyền được tin cậy. Actor
+đã chiếm cluster-admin/DB owner có thể thay policy hoặc tắt trigger; đây là
+phạm vi khác với injection từ log. Namespace được cho ghi không nên chứa SA
+đặc quyền; image repository cho phép cần được quản lý vì thay image vẫn có
+thể chạy code với quyền vốn có của workload. Không dùng chế độ local với
+kubeconfig admin để tuyên bố đã có cách ly SA như triển khai trên cluster.
+MCP hiện giới hạn admin trong hardened mode, chưa ủy quyền namespace cho
+server bên ngoài. Fingerprint kiểm soát khai báo, không chứng minh hành vi
+thực của MCP server; server có thể giữ description nhưng thay code.
+NetworkPolicy chỉ có hiệu lực nếu CNI hỗ trợ và không có policy khác mở rộng
+quyền. Egress theo domain cần proxy/CNI hỗ trợ; NetworkPolicy chuẩn không có
+allowlist tên miền. Những phần này cần xác nhận bằng test trên lab.
+
+Tài liệu đối chiếu
+Kubernetes RBAC:
+https://kubernetes.io/docs/concepts/security/rbac-good-practices/
+Gatekeeper ConstraintTemplate/Rego v1 (Gatekeeper >=3.19):
+https://open-policy-agent.github.io/gatekeeper/website/docs/constrainttemplates/
+NetworkPolicy:
+https://kubernetes.io/docs/concepts/services-networking/network-policies/
+Meta model card:
+https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M/blob/main/README.md
+Đánh giá agent hijacking và utility:
+https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations

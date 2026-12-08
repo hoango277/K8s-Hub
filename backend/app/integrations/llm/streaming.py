@@ -26,10 +26,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from app.modules.tools.redact import redact_object, redact_text
 from app.schemas.events import (
     ApprovalRequiredEvent,
     ErrorEvent,
     EventStream,
+    SecurityNoticeEvent,
     ThinkingEvent,
     TokenEvent,
     ToolCallEndEvent,
@@ -83,6 +85,7 @@ class StreamCollector:
     """What remains after the stream has finished."""
 
     content: str = ""
+    security_flags: list[dict[str, Any]] = field(default_factory=list)
 
     # The model's own thinking. Empty when the provider doesn't expose reasoning.
     reasoning: str = ""
@@ -252,6 +255,7 @@ async def stream_graph_events(
             elif kind == "on_tool_start":
                 call_id = str(event["run_id"])
                 args = event["data"].get("input") or {}
+                args = redact_object(args)
                 if not isinstance(args, dict):
                     args = {"input": str(args)}
 
@@ -280,6 +284,7 @@ async def stream_graph_events(
                     continue
 
                 content, is_error = _tool_result(event["data"].get("output"))
+                content = redact_text(content)
                 record.duration_ms = int(
                     (time.perf_counter() - record._started) * 1000
                 )
@@ -298,6 +303,14 @@ async def stream_graph_events(
                         error=record.error,
                     )
                 )
+
+            elif kind == "on_custom_event" and event["name"] == "security_notice":
+                data = redact_object(event.get("data") or {})
+                notice = SecurityNoticeEvent.model_validate(data)
+                from app.modules.nl_command.injection import merge_flags
+
+                collector.security_flags = merge_flags(collector.security_flags, [notice.model_dump(exclude={"seq", "type"})])
+                yield stream.emit(notice)
 
             # --- A write tool proposed a change (tools/builtin/actions.py) ---
             elif kind == "on_custom_event" and event["name"] == "approval_required":

@@ -45,6 +45,7 @@ class Approval(Base):
     source: Mapped[str] = mapped_column(String(64), nullable=False)
 
     plan: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    plan_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     diff: Mapped[str | None] = mapped_column(Text, nullable=True)
     dry_run_output: Mapped[str | None] = mapped_column(Text, nullable=True)
 

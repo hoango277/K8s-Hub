@@ -273,6 +273,9 @@ async def stream_reply(
     because `EventSource` can only send GET and cannot carry the question body.
     """
     config = get_settings()
+    from app.modules.tools.redact import redact_text
+
+    payload.content = redact_text(payload.content)
     thread = await _thread_or_404(db, user, thread_id)
 
     # Validate the provider before writing anything — a bad name returns 400.
@@ -372,6 +375,7 @@ async def stream_reply(
                             # mode only skips approval for engineers and admins.
                             "user_id": str(user.id),
                             "user_role": user.role,
+                            "security_flags": list(thread.security_flags or []),
                             # Stored with any change proposed in this turn, next
                             # to the change itself on the approval card: "asked:
                             # why is checkout slow?" beside "scale payments to 0"
@@ -465,6 +469,14 @@ async def _save_result(
             if message is None:
                 logger.warning("Message %s not found when saving the result", message_id)
                 return
+            if collector.security_flags:
+                from sqlalchemy import select
+
+                from app.modules.nl_command.injection import merge_flags
+
+                thread = await db.scalar(select(ChatThread).where(ChatThread.id == message.thread_id).with_for_update())
+                if thread is not None:
+                    thread.security_flags = merge_flags(thread.security_flags or [], collector.security_flags)
             await svc.finish_assistant_message(
                 db,
                 message,
@@ -477,6 +489,7 @@ async def _save_result(
                 completion_tokens=collector.completion_tokens,
                 error=error,
             )
+            message.security_flags = collector.security_flags or None
             await db.commit()
     except Exception:
         logger.exception("Could not save the result for message %s", message_id)

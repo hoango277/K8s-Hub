@@ -9,6 +9,11 @@ export type ApprovalDanger = "caution" | "dangerous";
 /** A tool output read before proposing that looked like planted instructions. */
 export interface RiskFlag {
   tool: string;
+  status?: string | null;
+  reason?: string | null;
+  hash?: string | null;
+  score?: number | null;
+  excerpt?: string;
   /** addresses_ai | fake_system | override | conceal | names_write_tool | claims_approval */
   signals: string[];
 }

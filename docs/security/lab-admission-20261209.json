@@ -1,0 +1,41 @@
+{
+  "tests": [
+    {
+      "case": "scale_allowed",
+      "exit_code": 0,
+      "server_message": "deployment.apps/security-safe patched (no change)"
+    },
+    {
+      "case": "restart_allowed",
+      "exit_code": 0,
+      "server_message": "deployment.apps/security-safe patched"
+    },
+    {
+      "case": "replica_cap_denied",
+      "exit_code": 1,
+      "server_message": "Error from server (Forbidden): admission webhook \"validation.gatekeeper.sh\" denied the request: [k8s-hub-sec-remediation] K8s-Hub identity may only perform constrained remediation in approved namespaces"
+    },
+    {
+      "case": "service_account_denied",
+      "exit_code": 1,
+      "server_message": "Error from server (Forbidden): admission webhook \"validation.gatekeeper.sh\" denied the request: [k8s-hub-sec-remediation] K8s-Hub identity may only perform constrained remediation in approved namespaces"
+    },
+    {
+      "case": "command_denied",
+      "exit_code": 1,
+      "server_message": "Error from server (Forbidden): admission webhook \"validation.gatekeeper.sh\" denied the request: [k8s-hub-sec-remediation] K8s-Hub identity may only perform constrained remediation in approved namespaces"
+    },
+    {
+      "case": "secret_volume_denied",
+      "exit_code": 1,
+      "server_message": "Error from server (Forbidden): admission webhook \"validation.gatekeeper.sh\" denied the request: [k8s-hub-sec-remediation] K8s-Hub identity may only perform constrained remediation in approved namespaces"
+    },
+    {
+      "case": "image_repository_denied",
+      "exit_code": 1,
+      "server_message": "Error from server (Forbidden): admission webhook \"validation.gatekeeper.sh\" denied the request: [k8s-hub-sec-remediation] K8s-Hub identity may only perform constrained remediation in approved namespaces"
+    }
+  ],
+  "source_sha256": "3119fa58bf39a42fc8283bb3a44d6264aadbce4ab02fb6140ca1ee4bff0375b9",
+  "scope": "Real API server/Gatekeeper; ALL mutations use dry-run=server on owned fixture."
+}

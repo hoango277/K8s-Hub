@@ -231,6 +231,10 @@ async def diagnose_incident(
     minutes = clamp(since_minutes, 15, 1440)
     target_kind = "Workload" if workload else None
     try:
+        from app.modules.tools.guard import allowed_namespaces
+
+        if allowed_namespaces() and not namespace:
+            raise ToolInputError("Choose an allowed namespace for this diagnosis.")
         if namespace:
             check_namespace(namespace)
             pipeline.target_entity(namespace, target_kind, workload)

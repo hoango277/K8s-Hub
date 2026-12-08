@@ -31,12 +31,16 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.permissions import namespace_filter, namespace_scope
 from app.db.models.approval import Approval
+from app.db.models.thread import ChatThread
 from app.db.session import get_sessionmaker
 from app.modules.nl_command import executor, revert, verifier
 from app.modules.nl_command.dry_run import dry_run
 from app.modules.nl_command.guardrails import check_execution_allowed
 from app.modules.nl_command.planner import ActionPlan
+from app.modules.nl_command.policy import plan_digest, validate_plan
+from app.modules.tools.redact import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,19 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _check_scope(plan: ActionPlan, actor: Any) -> None:
+    scope = namespace_scope(actor)
+    targets = {op.namespace for op in plan.ops} or {plan.namespace}
+    if scope is not None and any(ns not in scope for ns in targets):
+        raise ApprovalError("This action is outside the user's namespace grants.")
+    if get_settings().SECURITY_HARDENED and plan.mcp and actor.role != "admin":
+        raise ApprovalError("External MCP actions require an administrator.")
+
+
+def _unscanned(flags: list[dict[str, Any]] | None) -> bool:
+    return any(f.get("status") == "unscanned" or "unscanned" in f.get("signals", []) for f in flags or [])
+
+
 # --------------------------------------------------------------------------
 # Propose
 # --------------------------------------------------------------------------
@@ -113,15 +130,28 @@ async def propose(
     """
     try:
         check_execution_allowed()
+        _check_scope(plan, actor)
+        validate_plan(plan)
     except ValueError as exc:
         raise ApprovalError(str(exc)) from exc
     result = await dry_run(plan)
     if not result.ok:
         raise ApprovalError(result.error or "The dry-run failed.")
+    validate_plan(plan)
 
     settings = get_settings()
     notes = "\n".join(f"Note: {n}" for n in plan.notes)
     async with get_sessionmaker()() as db:
+        if thread_id and settings.SECURITY_HARDENED:
+            thread = await db.scalar(select(ChatThread).where(ChatThread.id == thread_id).with_for_update())
+            if thread is None or thread.user_id != actor.id:
+                raise ApprovalError("The proposal does not belong to this user's thread.")
+            from app.modules.nl_command.injection import merge_flags
+
+            risk_flags = merge_flags(thread.security_flags or [], risk_flags or [])
+            count = await db.scalar(select(func.count()).select_from(Approval).where(Approval.thread_id == thread_id))
+            if int(count or 0) >= settings.SECURITY_MAX_CHANGES_PER_THREAD:
+                raise ApprovalError("This conversation reached its change budget. Start a new reviewed session.")
         row = Approval(
             id=uuid.uuid4(),
             kind=plan.kind,
@@ -131,14 +161,15 @@ async def propose(
             danger=plan.danger,
             source=source[:64],
             plan=plan.to_json(),
-            diff=result.diff,
-            dry_run_output="\n".join(x for x in (result.output, notes) if x) or None,
+            plan_digest=plan_digest(plan.to_json()),
+            diff=redact_text(result.diff or "") or None,
+            dry_run_output=redact_text("\n".join(x for x in (result.output, notes) if x)) or None,
             status="pending",
             requested_by=actor.id,
             requested_by_email=actor.email,
             thread_id=thread_id,
             tool_call_id=tool_call_id,
-            request_text=(request_text or "")[:REQUEST_TEXT_MAX] or None,
+            request_text=redact_text((request_text or "")[:REQUEST_TEXT_MAX]) or None,
             risk_flags=risk_flags or None,
             reverts_id=reverts_id,
             expires_at=_now() + timedelta(minutes=settings.APPROVAL_TTL_MINUTES),
@@ -152,7 +183,7 @@ async def propose(
                 row.id, row.risk_flags,
             )
 
-        if settings.K8S_EXECUTION_MODE == "auto" and can_decide(actor) and not row.risk_flags:
+        if settings.K8S_EXECUTION_MODE == "auto" and can_decide(actor) and not row.risk_flags and not settings.SECURITY_HARDENED:
             await _decide_and_run(db, row, decided_by=None, decided_by_email=AUTO_DECIDER)
         await db.refresh(row)
         return row
@@ -221,7 +252,7 @@ async def _decide_and_run(
             logger.warning("Could not record the state after change %s", row.id, exc_info=True)
         row.before_state = before
     row.executed_at = _now()
-    row.result = output
+    row.result = redact_text(output)
     row.status = "executed" if ok else "failed"
     if ok:
         row.verify_ok, row.verify_message = await verifier.verify(plan.verify, ok=ok)
@@ -242,6 +273,39 @@ async def approve(db: AsyncSession, approval_id: uuid.UUID, actor: Any) -> Appro
     if row.status != "pending":
         raise ApprovalError(f"This change is already {row.status}.")
     await _expire_if_stale(db, row)
+    if not can_decide(actor):
+        raise ApprovalError("An engineer or administrator must approve this change.")
+    try:
+        plan = ActionPlan.from_json(row.plan)
+        if get_settings().SECURITY_HARDENED:
+            check_execution_allowed()
+            validate_plan(plan)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise ApprovalError(str(exc)) from exc
+    _check_scope(plan, actor)
+    if get_settings().SECURITY_HARDENED:
+        if not row.plan_digest or row.plan_digest != plan_digest(row.plan):
+            raise ApprovalError("The plan has no integrity binding or changed. Create a new proposal.")
+        flags = row.risk_flags or []
+        if row.thread_id:
+            thread = await db.get(ChatThread, row.thread_id)
+            if thread is None:
+                raise ApprovalError("The source conversation no longer exists.")
+            from app.modules.nl_command.injection import merge_flags
+
+            merged = merge_flags(flags, thread.security_flags or [])
+            if merged != merge_flags(flags):
+                raise ApprovalError("Session security changed after this proposal. Create a new proposal.")
+        if _unscanned(flags):
+            raise ApprovalError("Unscanned evidence: changes are blocked. Restore the guard and start a fresh diagnosis.")
+        risky = row.danger == "dangerous" or plan.kind in {"set_image", "delete_pod", "mcp"} or bool(flags)
+        if risky and (row.requested_by == actor.id or row.requested_by_email.lower() == actor.email.lower()):
+            raise ApprovalError("A different engineer must approve this risky change.")
+        for op in plan.ops:
+            status, obj = await executor.res.request("GET", op.read_path or op.path)
+            current = {k: str((obj.get("metadata") or {}).get(k, "")) for k in ("uid", "resourceVersion")}
+            if status != 200 or not op.preconditions or current != op.preconditions:
+                raise ApprovalError("The target changed after dry-run. Create a new proposal.")
     await _decide_and_run(db, row, decided_by=actor.id, decided_by_email=actor.email)
     await db.refresh(row)
     return row
@@ -366,8 +430,8 @@ async def list_approvals(
     if stale:
         await db.commit()
 
-    base = select(Approval)
-    count = select(func.count()).select_from(Approval)
+    base = select(Approval).where(namespace_filter(Approval.namespace))
+    count = select(func.count()).select_from(Approval).where(namespace_filter(Approval.namespace))
     if status:
         base = base.where(Approval.status == status)
         count = count.where(Approval.status == status)
@@ -382,7 +446,7 @@ async def list_approvals(
 
 async def pending_count(db: AsyncSession) -> int:
     stmt = select(func.count()).select_from(Approval).where(
-        Approval.status == "pending", Approval.expires_at > _now()
+        Approval.status == "pending", Approval.expires_at > _now(), namespace_filter(Approval.namespace)
     )
     return int((await db.execute(stmt)).scalar_one())
 

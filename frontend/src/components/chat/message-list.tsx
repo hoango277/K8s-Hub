@@ -168,6 +168,7 @@ export function MessageList({ messages, live, toolNames, onSuggestion, aboutDiag
           content={m.content}
           thinkingSteps={thoughtsOf(m)}
           toolCalls={toolCallsOf(m)}
+          securityNotices={m.security_flags ?? []}
           error={m.status === "error" ? m.error : null}
           inProgress={m.role === "assistant" && m.status === "streaming"}
           meta={caption(m)}
@@ -184,6 +185,7 @@ export function MessageList({ messages, live, toolNames, onSuggestion, aboutDiag
             isThinking={live.thinkingSince !== null}
             thinkingSeconds={live.thinkingMs > 0 ? live.thinkingMs / 1000 : null}
             toolCalls={live.toolCalls}
+            securityNotices={live.securityNotices}
             streaming={live.status === "streaming"}
             startedAt={live.startedAt}
             error={live.error?.message ?? null}

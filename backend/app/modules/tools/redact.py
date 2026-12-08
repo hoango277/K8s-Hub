@@ -27,6 +27,7 @@ is not caught. It lowers the risk; it does not remove it.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -80,6 +81,20 @@ def is_sensitive_name(name: str) -> bool:
     return bool(_SENSITIVE_NAME.search(name or ""))
 
 
+def redact_external_text(text: str) -> str:
+    """Handle serialized JSON env/name/value pairs without unsafe YAML evaluation."""
+    stripped = text.lstrip()
+    if len(text) <= 64000 and stripped.startswith(("{", "[")):
+        try:
+            obj = json.loads(text)
+            cleaned = redact_object(obj)
+            if cleaned != obj:
+                text = json.dumps(cleaned, ensure_ascii=False)
+        except (ValueError, RecursionError):
+            pass
+    return redact_text(text)
+
+
 def redact_text(text: str) -> str:
     """Replace secret-shaped substrings; everything else is kept as it was."""
     if not text:
@@ -89,7 +104,7 @@ def redact_text(text: str) -> str:
     return text
 
 
-def redact_object(obj: Any) -> Any:
+def redact_object(obj: Any, *, _reference: bool = False) -> Any:
     """A copy of a Kubernetes object (or any JSON-like value) with secrets hidden.
 
     Anywhere in the tree: a `{"name": X, "value": V}` pair — env entries in
@@ -103,7 +118,9 @@ def redact_object(obj: Any) -> Any:
         name = obj.get("name")
         out: dict[str, Any] = {}
         for key, value in obj.items():
-            if key == "value" and isinstance(name, str) and is_sensitive_name(name):
+            if isinstance(value, str) and is_sensitive_name(str(key)) and key not in {"secretName"} and not (_reference and key == "key"):
+                out[key] = PLACEHOLDER
+            elif key == "value" and isinstance(name, str) and is_sensitive_name(name):
                 out[key] = PLACEHOLDER
             elif key in ("data", "binaryData", "stringData") and isinstance(value, dict):
                 out[key] = {
@@ -111,7 +128,7 @@ def redact_object(obj: Any) -> Any:
                     for k, v in value.items()
                 }
             else:
-                out[key] = redact_object(value)
+                out[key] = redact_object(value, _reference=key in {"secretKeyRef", "configMapKeyRef"})
         return out
     if isinstance(obj, list):
         return [redact_object(v) for v in obj]

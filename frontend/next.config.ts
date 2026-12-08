@@ -9,6 +9,15 @@ const nextConfig: NextConfig = {
   // .next/standalone: only the traced server files, not all of node_modules.
   // `next dev` and `next start` are unaffected.
   output: "standalone",
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ],
+    }];
+  },
 };
 
 export default nextConfig;
