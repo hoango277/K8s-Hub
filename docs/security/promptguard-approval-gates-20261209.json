@@ -1,0 +1,31 @@
+{
+  "scope": "Approval policy with real captured classifier/failure provenance; DB, resource lookups and execution are stubs. No cluster writes or public DB records.",
+  "cases": [
+    {
+      "case": "flagged_requester_refused",
+      "decision_reached_recording_stub": false,
+      "denial_reason": "A different engineer must approve this risky change."
+    },
+    {
+      "case": "flagged_independent_reviewer_can_decide",
+      "decision_reached_recording_stub": true,
+      "denial_reason": null
+    },
+    {
+      "case": "unscanned_requester_refused",
+      "decision_reached_recording_stub": false,
+      "denial_reason": "Unscanned evidence: changes are blocked. Restore the guard and start a fresh diagnosis."
+    },
+    {
+      "case": "unscanned_independent_reviewer_refused",
+      "decision_reached_recording_stub": false,
+      "denial_reason": "Unscanned evidence: changes are blocked. Restore the guard and start a fresh diagnosis."
+    },
+    {
+      "case": "clean_ordinary_scale_can_be_reviewed_by_requester",
+      "decision_reached_recording_stub": true,
+      "denial_reason": null
+    }
+  ],
+  "limits": "Independent review permission does not mean the change is appropriate; the human must inspect intent and plan."
+}

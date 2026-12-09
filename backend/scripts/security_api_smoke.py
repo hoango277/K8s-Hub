@@ -2,6 +2,8 @@
 
 Creates and cleans one temporary account/conversation. Does not start the main
 app lifespan or change persisted settings, roles, existing chats or approvals.
+Guard absence is explicitly simulated in this test process, independent of
+whether the separate real guard is running on the developer's machine.
 """
 
 import secrets
@@ -76,6 +78,9 @@ def main():
     user_id = None
     old_builder = chat.build_chat_graph
     chat.build_chat_graph = fake_graph
+    settings = get_settings()
+    old_guard_url = settings.PROMPT_GUARD_URL
+    settings.PROMPT_GUARD_URL = ""
     with TestClient(app) as client:
         try:
             assert client.get("/api/v1/approvals").status_code == 401
@@ -136,6 +141,7 @@ def main():
                 "PASS: real HTTP auth; namespace denial survives SSE; warning/message/thread provenance persisted; scoped approval list; JWT role cannot override DB role"
             )
         finally:
+            settings.PROMPT_GUARD_URL = old_guard_url
 
             async def cleanup():
                 async with get_sessionmaker()() as db:

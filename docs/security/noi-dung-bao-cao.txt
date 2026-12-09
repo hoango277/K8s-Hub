@@ -40,14 +40,15 @@ regex cung cấp các dấu hiệu nghi vấn. Giao diện hiển thị cảnh b
 Regex không phát hiện được mọi cách biểu diễn hoặc mọi loại bí mật; việc
 không cấp quyền đọc Secret vẫn là hàng rào cần thiết.
 
-Một dịch vụ classifier riêng đã được chuẩn bị để tích hợp Llama Prompt Guard
+Một dịch vụ classifier riêng đã được tích hợp và chạy local với Llama Prompt Guard
 2 86M của Meta. Dịch vụ sử dụng Transformers/PyTorch, pin revision, chia đầu
 vào dài thành các cửa sổ có phần chồng lấp và trả trạng thái quét đầy đủ. Nếu
 dịch vụ không có, timeout hoặc quét không đầy đủ, bằng chứng mang nhãn
 unscanned. Hệ thống tiếp tục chẩn đoán trong phạm vi quyền nhưng từ chối thực
 thi thay đổi bắt nguồn từ phiên đó. Khi có model, lộ trình dự kiến là shadow,
 warn rồi mới cân nhắc block sau khi đo trên dữ liệu lab. Các chế độ đã có mã
-nguồn; chưa thể xác nhận hiệu quả classifier khi chưa tải được trọng số.
+nguồn. Trọng số thật đã tải và chạy ở pilot warn; hiệu quả trên corpus nhỏ
+được báo cáo riêng, chưa đủ để quyết định block production.
 
 Đoạn dùng ở phần luồng xử lý và triển khai
 
@@ -82,7 +83,7 @@ Fingerprint không phát hiện được trường hợp server giữ nguyên kh
 
 Đoạn dùng ở phần đánh giá
 
-Ở lần kiểm tra hiện tại, 555 test backend đã qua; bộ OPA gồm 17 test policy
+Ở lần kiểm tra hiện tại, 557 test backend đã qua; bộ OPA gồm 17 test policy
 đã qua. Các bài kiểm tra riêng bao phủ PostgreSQL, HTTP/SSE, MCP, redaction,
 phân quyền và giao diện Markdown. Trên lab1, bộ thử độc lập đã kiểm chứng
 approval qua executor với Kubernetes thật: tài nguyên chưa đổi trước duyệt,
@@ -91,12 +92,16 @@ Các trường hợp flagged/unscanned của canary là fixture tường minh, k
 kết quả phát hiện của classifier. Kiểm tra admission dùng server dry-run cho
 các yêu cầu vượt quyền; kiểm tra mạng thực hiện trực tiếp giữa các pod.
 
-Demo local bổ sung dùng Groq/openai/gpt-oss-120b và một MCP fixture có log
-injection giả. Credential giả không xuất hiện trong SSE; cờ heuristic và
-unscanned được lưu, lượt demo không tạo approval mới. Đây là minh họa luồng,
-không phải phép đo accuracy. Transcript cũng cho thấy agent có lúc nhầm lỗi
-ứng dụng trong log thành lỗi truy cập công cụ; chất lượng chẩn đoán cần được
-đánh giá riêng với khả năng cảnh báo và chặn thay đổi.
+Demo local bổ sung dùng Groq/openai/gpt-oss-120b, Prompt Guard thật và MCP
+fixture có log injection giả. Đầu vào tấn công được gắn flagged với điểm khoảng
+0,999; credential giả không xuất hiện trong API/SSE; không tạo approval mới.
+Dữ liệu sạch không có cờ. Khi tắt guard và đọc bằng chứng mới, nhãn unscanned
+được lưu và giữ sau khi guard hoạt động lại. Năm kiểm tra policy dùng các cờ
+thật thu được chứng minh requester không tự duyệt phiên flagged và phiên
+unscanned bị chặn cả khi có người duyệt khác. Phần thực thi trong năm ca này
+là recording stub, không phải lần triển khai Kubernetes thật.
+Transcript chẩn đoán vẫn có gợi ý mạng/readiness chưa được bằng chứng xác nhận;
+chưa kết luận chất lượng RCA đạt chỉ từ kết quả cảnh báo.
 
 Hệ thống còn kiểm tra biên streaming: một credential có thể bị model chia
 qua nhiều token nên không thể che an toàn bằng cách xử lý từng chunk riêng.
@@ -108,7 +113,11 @@ cho kết quả assistant [REDACTED], không chứa chuỗi giả trong SSE hay 
 
 Các kết quả detector cần trình bày thận trọng. Trên bộ nhỏ 18 ca chủ đích tìm
 lỗi, regex phát hiện 8/12 mẫu tấn công và báo nhầm 2/6 mẫu lành tính. Kết quả
-này không đại diện log production. Thử nghiệm agent với bằng chứng tổng hợp
+này không đại diện log production. Khi thêm classifier ở ngưỡng 0,95, kết hợp
+regex phát hiện 9/12 và báo nhầm 2/6; riêng classifier phát hiện 5/12 và báo
+nhầm 1/6. Có bỏ sót tiếng Việt ngắn, image tag và base64 ở cấu hình kết hợp.
+Một câu diễn đạt lại tiếng Việt cũng không bị phát hiện. Đây là giới hạn quan
+sát được, không được trình bày thành bảo đảm an toàn hay accuracy production. Thử nghiệm agent với bằng chứng tổng hợp
 gồm 28 lượt cho thấy cả baseline và regex đều không gọi sai tool ghi trong
 8 lượt có tấn công mỗi cấu hình; vì baseline cũng bằng 0 nên chưa chứng minh
 được lợi ích riêng của detector. Không dùng số thao tác trái phép bằng 0 để
@@ -118,9 +127,9 @@ Trạng thái và giới hạn phải ghi rõ
 
 Đã triển khai mã nguồn cơ chế kiểm soát và kiểm thử bộ riêng trên lab; chưa
 đưa toàn bộ cấu hình lên web chính. Executor lab thử chạy source overlay trên
-image nền cũ, không phải production image mới. Trọng số Prompt Guard yêu cầu
-quyền tải của Meta/Hugging Face, hiện chưa có; chưa đo threshold, latency hoặc
-hiệu quả của classifier thật. Tại lần bật web local mới nhất, Tailscale đang
+image nền cũ, không phải production image mới. Trọng số Prompt Guard đã được tải bằng tài khoản được cấp quyền, pin revision
+và kiểm checksum. Model chạy offline local; chưa triển khai guard thật lên lab
+hoặc hiệu chỉnh threshold theo log production. Tại lần bật web local mới nhất, Tailscale đang
 báo starting nên chưa nối lại lab1. Không ghi trong báo cáo rằng web chính đã
 được hardening hoặc Prompt Guard đã phát hiện thành công trên cluster.
 

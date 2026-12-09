@@ -1,8 +1,25 @@
 BIÊN BẢN KIỂM TRA SECURITY — cập nhật 09/12/2026
 
+CẬP NHẬT SAU AUTHORIZE HUGGING FACE
+Prompt Guard thật đã tải, kiểm checksum và chạy offline local, tích hợp web
+ở warn / ngưỡng 0,95 / timeout 15s. Không còn vướng quyền tải ở máy này.
+557 test backend qua khi guard đang bật; API smoke qua. Frontend typecheck,
+lint, build và SSR smoke qua (lint còn 1 warning có sẵn).
+Demo web/LLM thật với MCP tổng hợp: tấn công flagged (~0,999), sạch không cờ,
+guard down -> unscanned; bật lại không xóa cờ cũ. Credential giả bị che, không
+tạo approval mới. 5 ca policy dùng cờ thật đã qua với DB/thực thi là stub.
+18 ca detector: regex 8/12, classifier 5/12, kết hợp 9/12; báo nhầm tương ứng
+2/6, 1/6, 2/6. Có bỏ sót tiếng Việt và base64; không phải accuracy production.
+Đã sửa mapping label checkpoint thiếu id2label, client đồng thời gây 503 và
+cách ly unit/API test khỏi guard đang chạy. Dịch vụ khởi động qua launcher
+kiểm SHA-256, môi trường OS-only, không nhận DB/LLM/K8s/HF credential.
+Chi tiết, lệnh, transcript và giới hạn: prompt-guard-live.txt.
+Những đoạn dưới mô tả từng đợt cũ; trạng thái chưa tải model đã được thay thế.
+Web chính/lab chưa nâng phiên bản mới, Tailscale chưa kết nối lại.
+
 Phạm vi
-Mã nguồn local K8s-Hub trên nhánh huylm, nền b9d406d và các thay đổi chưa commit;
-chart/sandbox trong K8s-Hub-Gitops. Không push, không sync Argo CD và không thay
+Mã nguồn local K8s-Hub trên nhánh huylm; chart/sandbox trong K8s-Hub-Gitops.
+Các phần bên dưới ghi theo từng đợt kiểm tra. Không sync Argo CD và không thay
 RBAC/DB/cấu hình của web chính trên lab1. Ngày 09/12 đã triển khai bộ thử riêng
 trên lab1, có reader/executor/policy độc lập; kết quả bên dưới không có nghĩa
 web chính đang chạy đã được siết quyền.
@@ -129,7 +146,7 @@ Web chính vẫn chạy image b9d406d, RBAC cũ vẫn rộng; Argo không đư�
 trong lần này. Bộ thử giữ lại riêng để review, cách chạy lại trong
 lab-validation-20261209.txt. Credential thử nằm ngoài Git, token SA có hạn 1 giờ.
 
-Chưa xác minh được / việc còn phải làm
+Lịch sử: việc chưa xác minh tại đợt trước khi được cấp quyền tải
 
 - Trọng số meta-llama/Llama-Prompt-Guard-2-86M trả HTTP 401 khi tải công khai.
   Không có credential Hugging Face sẵn trên môi trường kiểm tra. Cần tài khoản
@@ -145,7 +162,8 @@ Chưa xác minh được / việc còn phải làm
 - Cần chọn namespace/image repository/đích egress thật, cấp grant đúng tài khoản,
   chuẩn bị model cache, build image, deploy rồi chạy các ca trong deploy-and-test.txt.
 
-Kiểm tra lại ngày 09/12: HEAD model.safetensors tại đúng revision vẫn HTTP 401;
+Lịch sử trước khi người dùng Authorize (đã được thay thế bởi kết quả mới):
+HEAD model.safetensors tại đúng revision vẫn HTTP 401;
 không có HF_TOKEN/token file hoặc cache safetensors tại revision đã pin.
 Docker Linux engine local cũng chưa chạy. Không có tiến trình tải/build model
 đang chờ để tiếp tục poll. Phần model thật cần quyền tải; cần tài

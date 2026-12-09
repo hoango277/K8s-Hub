@@ -12,7 +12,9 @@ import httpx
 from app.core.config import get_settings
 
 _cache: OrderedDict[tuple, tuple[float, dict[str, Any]]] = OrderedDict()
-_limit = asyncio.Semaphore(4)
+# The isolated CPU worker admits one inference at a time. Serialize this
+# backend's callers instead of turning normal parallel tool reads into 503s.
+_limit = asyncio.Semaphore(1)
 
 
 async def assess(text: str) -> dict[str, Any]:

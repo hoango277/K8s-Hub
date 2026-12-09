@@ -2,6 +2,15 @@ KỊCH BẢN KIỂM THỬ SECURITY K8S-HUB
 Cập nhật 09/12/2026. Các đường dẫn lệnh bên dưới chạy từ thư mục backend,
 trừ phần frontend. Xem verification-results.txt để biết phần nào đã chạy thật.
 
+Prompt Guard thật hiện đã chạy local. Hướng dẫn launcher, ba demo clean /
+flagged / down, cờ sticky, số liệu detector và giới hạn ở prompt-guard-live.txt.
+Lệnh trong backend (terminal riêng):
+  .\.venv\Scripts\python.exe scripts/start_prompt_guard.py
+Kiểm tra policy với cờ thu từ các demo thật, không ghi cluster hoặc DB public:
+  .\.venv\Scripts\python.exe scripts/security_guard_approval_smoke.py
+security_api_smoke chủ động mô phỏng thiếu classifier bằng cấu hình riêng trong
+tiến trình test rồi khôi phục; không tắt worker hoặc sửa .env/web đang chạy.
+
 A. Kiểm tra tự động trên máy, không cần cluster hoặc trọng số Prompt Guard
 
   cd C:\Users\ADMIN\code\K8s-Hub\backend

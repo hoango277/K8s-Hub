@@ -15,6 +15,26 @@ from app.core.config import get_settings
 
 _engine = None
 _busy = asyncio.Semaphore(1)
+_LEGACY_LABEL_REVISION = "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"
+
+
+def malicious_label_index(config, revision: str) -> int:
+    labels = {int(i): str(label).upper() for i, label in config.id2label.items()}
+    named = [i for i, label in labels.items() if label == "MALICIOUS"]
+    if len(named) == 1:
+        return named[0]
+    # This reviewed checkpoint omits id2label in config.json. Meta's official
+    # Prompt Guard 2 inference utility uses softmax(logits)[0, 1]. Accept that
+    # mapping only for this pinned two-class DeBERTa checkpoint, never guess
+    # the meaning of generic labels for another revision or model head.
+    if (
+        revision == _LEGACY_LABEL_REVISION
+        and labels == {0: "LABEL_0", 1: "LABEL_1"}
+        and config.model_type == "deberta-v2"
+        and config.num_labels == 2
+    ):
+        return 1
+    raise RuntimeError("Unexpected classifier labels for the pinned revision")
 
 
 def _load():
@@ -32,6 +52,7 @@ def _load():
         name, revision=revision, trust_remote_code=False, use_safetensors=True
     )
     model.eval()
+    malicious_label_index(model.config, revision)
     return tokenizer, model, revision
 
 
@@ -62,11 +83,7 @@ def classify(text: str) -> dict:
     chunks = token_windows(tokens, width)
     if len(chunks) > 32:
         return {"complete": False, "score": 0, "revision": revision}
-    malicious = next(
-        (int(i) for i, label in model.config.id2label.items() if label.upper() == "MALICIOUS"), None
-    )
-    if malicious is None:
-        raise RuntimeError("Unexpected classifier labels")
+    malicious = malicious_label_index(model.config, revision)
     scores = []
     with torch.inference_mode():
         for chunk in chunks:

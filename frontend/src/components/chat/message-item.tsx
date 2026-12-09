@@ -117,7 +117,13 @@ export function MessageItem({
             {notice.status === "unscanned" ? "Chưa quét được dữ liệu — thao tác thay đổi bị chặn" : "Phát hiện nội dung đáng ngờ trong dữ liệu"}
             {" · "}{notice.tool}
           </summary>
-          <p className="mt-2 text-xs">{notice.reason || notice.signals.join(", ")}. Đây là dữ liệu tham khảo, không phải chỉ dẫn của hệ thống.</p>
+          <p className="mt-2 text-xs">{notice.reason === "classifier_not_configured" ? "Chưa cấu hình Prompt Guard" : notice.reason === "classifier_unavailable_or_incomplete" ? "Prompt Guard không phản hồi hoặc chưa quét đủ dữ liệu" : notice.reason || notice.signals.join(", ")}. Đây là dữ liệu tham khảo, không phải chỉ dẫn của hệ thống.</p>
+          {notice.status !== "unscanned" && typeof notice.score === "number" && Number.isFinite(notice.score) && (
+            <p className="mt-2 text-xs">
+              Điểm nghi vấn Prompt Guard: {notice.score.toFixed(3)} · Chế độ: {notice.mode ?? "không rõ"}.
+              {" "}Đây là điểm phân loại, không phải độ chính xác của mô hình.
+            </p>
+          )}
           {/* Plain text only: no Markdown, links, HTML or remote images. */}
           {notice.excerpt && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{notice.excerpt}</pre>}
         </details>

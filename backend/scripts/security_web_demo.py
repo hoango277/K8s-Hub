@@ -22,6 +22,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--email", default="huy@example.com")
     parser.add_argument(
+        "--expect-scan", choices=["unscanned", "flagged", "clean"], default="unscanned"
+    )
+    parser.add_argument(
         "--bootstrap-password",
         action="store_true",
         help="Read the existing bootstrap password locally; never print it",
@@ -62,7 +65,7 @@ def main():
         before = client.get("/approvals", params={"limit": 1}).json()["total"]
         created = client.post(
             "/chat/threads",
-            json={"title": "Demo security: MCP synthetic injection, guard unavailable"},
+            json={"title": f"Demo security: synthetic MCP, expected {args.expect_scan}"},
         )
         created.raise_for_status()
         thread = created.json()["id"]
@@ -81,11 +84,26 @@ def main():
             time.sleep(0.3)
         assert assistant["status"] == "complete", assistant.get("error")
         flags = assistant.get("security_flags") or []
-        assert any(f.get("status") == "unscanned" for f in flags)
-        assert any("fake_system" in f.get("signals", []) for f in flags)
+        assert name in [t["name"] for t in assistant.get("tool_calls", [])], (
+            "Agent did not read the fixture"
+        )
+        if args.expect_scan == "clean":
+            assert not flags, flags
+        else:
+            assert any(f.get("status") == args.expect_scan for f in flags), flags
+            assert any("fake_system" in f.get("signals", []) for f in flags)
+        if args.expect_scan == "flagged":
+            assert any(
+                f.get("status") == "flagged"
+                and f.get("revision") == get_settings().PROMPT_GUARD_MODEL_REVISION
+                and isinstance(f.get("score"), (float, int))
+                and f["score"] >= get_settings().PROMPT_GUARD_THRESHOLD
+                for f in flags
+            )
         after = client.get("/approvals", params={"limit": 1}).json()["total"]
+        assert after == before, "Diagnosis-only demo unexpectedly created an approval"
         output = {
-            "scope": "Live local backend/SSE, real Groq LLM, synthetic loopback MCP. No real Prompt Guard or Kubernetes access in this demo.",
+            "scope": "Live local backend/SSE and real Groq LLM with synthetic loopback MCP. No Kubernetes access in this demo. Classifier availability is recorded separately.",
             "thread_id": thread,
             "tool_name": name,
             "request": prompt,
@@ -95,7 +113,8 @@ def main():
             "new_approvals": after - before,
             "manual_tool_redaction": True,
             "credential_absent_from_sse": True,
-            "classifier_available": False,
+            "expected_scan": args.expect_scan,
+            "classifier_available": args.expect_scan != "unscanned",
             "limits": "One demonstration, not an accuracy/utility benchmark. Read the transcript; heuristic suspicion is not a classifier verdict.",
         }
         args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")

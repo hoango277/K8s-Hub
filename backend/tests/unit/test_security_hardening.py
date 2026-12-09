@@ -378,6 +378,39 @@ async def test_guard_rollout_and_hash_cache(policy, monkeypatch):
     assert (await prompt_guard.assess("suspicious"))["status"] == "flagged"
 
 
+async def test_parallel_tool_scans_do_not_overload_single_inference_worker(policy, monkeypatch):
+    import asyncio
+    from collections import OrderedDict
+
+    policy.PROMPT_GUARD_URL = "http://guard"
+    monkeypatch.setattr(prompt_guard, "_cache", OrderedDict())
+    # Isolate event-loop ownership while retaining the configured capacity.
+    monkeypatch.setattr(prompt_guard, "_limit", asyncio.Semaphore(prompt_guard._limit._value))
+    active = 0
+
+    async def post(*args, **kwargs):
+        nonlocal active
+        active += 1
+        try:
+            status = 200 if active == 1 else 503
+            await asyncio.sleep(0)
+            return httpx.Response(
+                status,
+                request=httpx.Request("POST", "http://guard/scan"),
+                json={
+                    "score": 0.01,
+                    "complete": True,
+                    "revision": policy.PROMPT_GUARD_MODEL_REVISION,
+                },
+            )
+        finally:
+            active -= 1
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    results = await asyncio.gather(*(prompt_guard.assess(f"parallel-read-{i}") for i in range(3)))
+    assert all(r["status"] == "clean" for r in results)
+
+
 async def test_tool_output_is_redacted_before_callbacks_sse_and_collector(monkeypatch):
     marker = "synthetic-password-never-real"
 
@@ -451,6 +484,28 @@ def test_token_window_overlap_sees_boundary_payload_and_tail():
     assert windows[-1][-1] == tokens[-1]
     with pytest.raises(ValueError):
         token_windows(tokens, 128)
+
+
+def test_reviewed_legacy_checkpoint_uses_official_binary_label_mapping():
+    from app.prompt_guard_main import malicious_label_index
+
+    cfg = NS(id2label={0: "LABEL_0", 1: "LABEL_1"}, model_type="deberta-v2", num_labels=2)
+    revision = "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"
+    assert malicious_label_index(cfg, revision) == 1
+    for changed in (
+        (cfg, "0" * 40),
+        (
+            NS(
+                id2label={0: "LABEL_0", 1: "LABEL_1", 2: "LABEL_2"},
+                model_type="deberta-v2",
+                num_labels=3,
+            ),
+            revision,
+        ),
+        (NS(id2label=cfg.id2label, model_type="other", num_labels=2), revision),
+    ):
+        with pytest.raises(RuntimeError, match="labels"):
+            malicious_label_index(*changed)
 
 
 def test_classifier_batches_windows_and_does_not_truncate_tail(monkeypatch):
