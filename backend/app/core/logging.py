@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import json
 import logging
+from copy import copy
 from typing import Any
 
 from app.core.config import get_settings
+from app.modules.tools.redact import redact_external_text, redact_text
 
 _TEXT_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 
@@ -39,6 +41,16 @@ class _QuietAccessFilter(logging.Filter):
         return not any(path in message for path in _QUIET_PATHS)
 
 
+class RedactingTextFormatter(logging.Formatter):
+    """Sanitize rendered arguments and exceptions without changing other handlers' records."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        sanitized = copy(record)
+        sanitized.msg = redact_external_text(record.getMessage())
+        sanitized.args = ()
+        return redact_text(super().format(sanitized))
+
+
 class JsonFormatter(logging.Formatter):
     """One JSON object per line. No timestamp field: the container runtime
     stamps every stdout line, and Alloy uses that as the Loki timestamp."""
@@ -47,15 +59,15 @@ class JsonFormatter(logging.Formatter):
         data: dict[str, Any] = {
             "level": record.levelname.lower(),
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_external_text(record.getMessage()),
         }
         if record.exc_info:
-            data["exception"] = self.formatException(record.exc_info)
+            data["exception"] = redact_text(self.formatException(record.exc_info))
         # Anything passed as `logger.info(..., extra={"trace_id": ...})`.
         for key in ("trace_id", "thread_id", "user"):
             value = getattr(record, key, None)
             if value is not None:
-                data[key] = str(value)
+                data[key] = redact_text(str(value))
         return json.dumps(data, ensure_ascii=False)
 
 
@@ -71,7 +83,7 @@ def setup_logging() -> None:
 
     config = get_settings()
     formatter: logging.Formatter = (
-        JsonFormatter() if config.LOG_FORMAT == "json" else logging.Formatter(_TEXT_FORMAT)
+        JsonFormatter() if config.LOG_FORMAT == "json" else RedactingTextFormatter(_TEXT_FORMAT)
     )
 
     # Root stays at INFO even with DEBUG=true: DEBUG on the root turns on every
@@ -84,11 +96,13 @@ def setup_logging() -> None:
     root.addHandler(console)
     logging.getLogger("app").setLevel(logging.DEBUG if config.DEBUG else logging.INFO)
 
-    # SQL statements only on a developer machine (DEBUG and APP_ENV=local).
-    # Never elsewhere: the logged parameters include message content and the
-    # assistant's reasoning — user data that must not end up in Loki.
-    if config.DEBUG and config.APP_ENV == "local":
-        logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
+    # SQL statements only in explicitly unhardened local development. Even
+    # locally, hardened mode suppresses SQL to avoid leaking user content.
+    logging.getLogger("sqlalchemy.engine").setLevel(
+        logging.INFO
+        if config.DEBUG and config.APP_ENV == "local" and not config.SECURITY_HARDENED
+        else logging.WARNING
+    )
 
     # Third-party chatter that drowns out our own lines at INFO.
     for noisy in ("httpx", "httpcore", "urllib3", "openai", "groq", "asyncio"):
@@ -99,8 +113,7 @@ def setup_logging() -> None:
     # JSON and plain lines and `| json` fails on half of them.
     for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
         for handler in logging.getLogger(name).handlers:
-            if config.LOG_FORMAT == "json":
-                handler.setFormatter(formatter)
+            handler.setFormatter(formatter)
     logging.getLogger("uvicorn.access").addFilter(_QuietAccessFilter())
 
 

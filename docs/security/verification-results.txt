@@ -9,7 +9,8 @@ web chính đang chạy đã được siết quyền.
 
 Kết quả đã chạy
 
-1. Backend: 540 test qua, 1 warning từ dependency; không có test fail.
+1. Backend: lần đầu 540 test qua; bổ sung 4 test log ngày 09/12 và chạy lại
+   toàn bộ: 544 test qua, 1 warning từ dependency; không có test fail.
    Có các test mới cho grant namespace, cách ly context giữa tác vụ, chặn
    Secret trước network call, field/path smuggling, UID/resourceVersion,
    plan hash, hết hạn, tự duyệt thao tác rủi ro, unscanned, role, executor
@@ -146,8 +147,27 @@ Chưa xác minh được / việc còn phải làm
 Kiểm tra lại ngày 09/12: HEAD model.safetensors tại đúng revision vẫn HTTP 401;
 không có HF_TOKEN/token file hoặc cache safetensors tại revision đã pin.
 Docker Linux engine local cũng chưa chạy. Không có tiến trình tải/build model
-đang chờ để tiếp tục poll. Goal bị chặn ở điều kiện quyền tải model; cần tài
+đang chờ để tiếp tục poll. Phần model thật cần quyền tải; cần tài
 khoản Hugging Face đã được cấp quyền đăng nhập trên máy tin cậy, không gửi
 token qua chat. Khi có quyền/cache, tiếp tục inference thật, đo threshold/
 latency/báo nhầm, rồi kiểm tra tích hợp. Chưa kết luận hoàn tất goal.
 Không xem bộ thử riêng là đã triển khai các hàng rào lên web chính.
+
+Bổ sung khi bật web local ngày 09/12
+- Sửa stdout text/JSON formatter để che credential trong message và traceback;
+  SQLAlchemy hide_parameters=True, hardened mode không bật SQL debug kể cả
+  APP_ENV=local. Phát hiện đường log SQL khi chạy thật, đã thêm 4 regression test.
+- Đăng nhập tài khoản local huy@example.com được, Groq/openai/gpt-oss-120b trả
+  lời thật; frontend login và proxy /health, /health/ready đều HTTP 200.
+- Chạy MCP fixture loopback --attack với dữ liệu giả, không có quyền Kubernetes.
+  Đã review/bật riêng tool đọc fixture cho admin. Credential giả bị che trước
+  trả API và SSE; cờ unscanned + regex được lưu qua chat, không tạo approval mới
+  ở lượt demo. Chưa có classifier thật. Xem web-demo-20261209.json.
+- Đã bổ sung hướng dẫn phân biệt lỗi trong log với lỗi gọi tool và làm rõ
+  unscanned không phải kết quả classifier. Lượt sau chỉnh prompt vẫn có nhầm
+  lẫn nguồn lỗi trong câu trả lời: giữ nguyên transcript, chưa khẳng định utility
+  chẩn đoán đã đạt. Không suy diễn từ một lượt demo ra accuracy.
+- Tailscale hiện lại báo NoState / starting, SSH không tới lab; tailscale up
+  và chọn profile có sẵn không khôi phục được. Tài khoản tiến trình không có
+  quyền restart Windows service. Các kết quả lab trước vẫn là bằng chứng của
+  lần đã chạy, không phải xác nhận lab đang truy cập được lúc bật web này.

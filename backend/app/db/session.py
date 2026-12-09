@@ -80,6 +80,8 @@ def create_engine() -> AsyncEngine:
         # handler — every statement printed twice. SQL logging is switched on
         # by level instead, in app/core/logging.py.
         echo=False,
+        # Exceptions/SQL debug must not print bound chat text or credentials.
+        hide_parameters=True,
         # pool_pre_ping sends a "SELECT 1" before EVERY connection checkout.
         # With a database in the same region that is negligible, but here each
         # round trip costs 0.6-1 seconds, so it nearly doubles the time of the
@@ -120,8 +122,8 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
 async def get_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency. Commits when done, rolls back on error.
 
-        @router.get("/threads")
-        async def list_threads(db: AsyncSession = Depends(get_session)): ...
+    @router.get("/threads")
+    async def list_threads(db: AsyncSession = Depends(get_session)): ...
     """
     async with get_sessionmaker()() as session:
         try:

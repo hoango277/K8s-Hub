@@ -67,7 +67,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-guard = ["transformers>=4.51,<5", "torch>=2.6", "sentencepiece>=0.2"]
+guard = ["transformers>=4.51,<5", "torch>=2.6,<3", "sentencepiece>=0.2", "protobuf>=5"]
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
