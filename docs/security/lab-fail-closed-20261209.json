@@ -1,0 +1,6 @@
+{
+  "source_sha256": "3119fa58bf39a42fc8283bb3a44d6264aadbce4ab02fb6140ca1ee4bff0375b9",
+  "webhook_unavailable_request_denied": "Error from server (InternalError): Internal error occurred: failed calling webhook \"validation.gatekeeper.sh\": failed to call webhook: Post \"https://gatekeeper-webhook-service.k8s-hub-policy-test.svc:443/v1/admit?timeout=5s\": dial tcp 10.110.32.81:443: connect: no route to host",
+  "controller_restored_replicas": 1,
+  "scope": "Only owned test webhook identities; mutation dry-run only; original app deployment remained available."
+}

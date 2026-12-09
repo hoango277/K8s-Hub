@@ -103,13 +103,20 @@ async def _list(kind_name: str, allowed: list[str]) -> tuple[list[dict[str, Any]
 
 
 async def _nodes() -> tuple[list[dict[str, Any]], str | None]:
+    from app.modules.tools.guard import ToolInputError, check_cluster_access
+
     try:
+        check_cluster_access()
         return await res.list_objects(await res.resolve_kind("node"), None, limit=500), None
-    except K8sError as exc:
+    except (K8sError, ToolInputError) as exc:
         return [], str(exc)
 
 
 async def _secret_metadata(allowed: list[str]) -> tuple[list[dict[str, Any]], str | None]:
+    from app.core.config import get_settings
+
+    if get_settings().SECURITY_HARDENED:
+        return [], "Secret reads are disabled by security policy; rotation history is unavailable."
     try:
         if not allowed:
             return await res.list_secret_metadata(), None
@@ -122,6 +129,9 @@ async def _secret_metadata(allowed: list[str]) -> tuple[list[dict[str, Any]], st
 async def _argocd_apps(allowed: list[str]) -> list[dict[str, Any]]:
     try:
         kind = await res.resolve_kind("applications.argoproj.io")
+        if allowed:
+            lists = await asyncio.gather(*(res.list_objects(kind, ns, limit=500) for ns in allowed))
+            return [o for items in lists for o in items]
         return await res.list_objects(kind, None, limit=500)
     except K8sError:
         return []  # no Argo CD on this cluster, or not visible: nothing to report

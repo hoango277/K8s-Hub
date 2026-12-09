@@ -40,6 +40,11 @@ class RiskFlag(BaseModel):
     """A tool output of the proposing turn that looked like planted instructions."""
 
     tool: str
+    status: str | None = None
+    reason: str | None = None
+    hash: str | None = None
+    score: float | None = None
+    excerpt: str = ""
     signals: list[str] = Field(
         description="Why it was flagged: addresses_ai, fake_system, override, conceal, "
         "names_write_tool, claims_approval"
@@ -145,6 +150,11 @@ def _out(row: Approval, revert: tuple[uuid.UUID, str] | None = None) -> Approval
 async def _or_404(db: DbSession, approval_id: uuid.UUID) -> Approval:
     row = await svc.get(db, approval_id)
     if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Approval not found.")
+    from app.core.permissions import namespace_scope
+
+    scope = namespace_scope()
+    if scope is not None and row.namespace not in scope:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Approval not found.")
     return row
 

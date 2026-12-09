@@ -107,6 +107,9 @@ def test_zip_with_two_skills_is_rejected():
 
 
 async def test_script_gets_arguments_and_no_secrets(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "SECURITY_HARDENED", False)
     monkeypatch.setenv("JWT_SECRET", "must-not-leak")
     monkeypatch.setenv("GROQ_API_KEY", "must-not-leak")
     code = b"import os, sys\nprint(sys.argv[1:], os.environ.get('JWT_SECRET'), os.environ.get('GROQ_API_KEY'))"
@@ -117,7 +120,10 @@ async def test_script_gets_arguments_and_no_secrets(monkeypatch):
     assert os.environ["JWT_SECRET"] == "must-not-leak"  # the backend's own env is untouched
 
 
-async def test_failing_script_reports_its_exit_code():
+async def test_failing_script_reports_its_exit_code(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "SECURITY_HARDENED", False)
     skill = parse({"SKILL.md": md(), "scripts/fail.py": b"import sys; print('boom'); sys.exit(3)"}, source="custom")
     result = await run_script(skill, "scripts/fail.py", [])
     assert (result.ok, result.exit_code) == (False, 3)

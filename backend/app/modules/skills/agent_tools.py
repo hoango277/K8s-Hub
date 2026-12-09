@@ -134,7 +134,10 @@ async def run_skill_script(
 
 def skill_tools() -> list[BaseTool]:
     """The three skill tools — only when at least one skill is enabled."""
-    return [load_skill, read_skill_file, run_skill_script] if store.enabled() else []
+    from app.core.config import get_settings
+
+    tools = [load_skill, read_skill_file] if get_settings().SECURITY_HARDENED else [load_skill, read_skill_file, run_skill_script]
+    return tools if store.enabled() else []
 
 
 __all__ = ["load_skill", "read_skill_file", "run_skill_script", "skill_tools", "skills_prompt"]

@@ -309,6 +309,10 @@ def test_secret_change_only_for_secrets_pods_use_and_created_is_weaker():
 def test_secret_metadata_never_returns_values(monkeypatch):
     """Even if a server ignored the metadata-only media type, values and the
     last-applied annotation (which holds the whole Secret) are dropped."""
+    from app.core.config import get_settings
+
+    # Legacy opt-in mode still strips values; hardened mode refuses the read.
+    monkeypatch.setattr(get_settings(), "SECURITY_HARDENED", False)
     full = {
         "items": [
             {

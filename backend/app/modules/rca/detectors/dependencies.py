@@ -56,8 +56,12 @@ def add_metric_dependencies(topo: Topology, rows: list[dict]) -> int:
 
 async def discover(topo: Topology, end: datetime, minutes: int) -> str | None:
     """Add `metric` edges seen in the window; returns a warning, or None."""
+    from app.modules.tools.guard import allowed_namespaces
+
+    allowed = allowed_namespaces()
+    selector = '{k8s_namespace_name=~"' + "|".join(allowed) + '"}' if allowed else ""
     for metric in METRICS:
-        query = f"sum by ({_BY}) (increase({metric}[{minutes}m])) > 0"
+        query = f"sum by ({_BY}) (increase({metric}{selector}[{minutes}m])) > 0"
         try:
             rows = await prom.query(query, at=end.timestamp())
         except prom.PrometheusError as exc:

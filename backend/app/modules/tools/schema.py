@@ -58,6 +58,11 @@ class ToolSpec:
     #: Returns why the tool can't run now (e.g. "TEMPO_URL is empty"), or None.
     unavailable: Callable[[], str | None] = lambda: None
 
+    def __post_init__(self) -> None:
+        from app.modules.tools.safe_tool import protect_tool
+
+        object.__setattr__(self, "tool", protect_tool(self.tool))
+
     @property
     def name(self) -> str:
         return self.tool.name

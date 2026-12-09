@@ -1,0 +1,145 @@
+NỘI DUNG ĐỀ XUẤT ĐƯA VÀO BÁO CÁO ĐỒ ÁN
+Cập nhật theo mã nguồn và kết quả kiểm thử ngày 09/12/2026.
+
+Tên mục: Kiểm soát thực thi công cụ và giảm thiểu prompt injection cho AI Agent
+
+Đặt nội dung này ở chương phân tích, thiết kế và triển khai tương ứng; phần
+đánh giá tách riêng. Không mô tả toàn bộ cơ chế như một bộ lọc Prompt Guard.
+
+Đoạn dùng ở phần phân tích yêu cầu
+
+AI Agent của K8s-Hub sử dụng trạng thái tài nguyên, log, sự kiện và dữ liệu
+từ các công cụ để hỗ trợ chẩn đoán sự cố Kubernetes. Các nguồn dữ liệu này
+có thể chứa nội dung do ứng dụng hoặc bên ngoài tạo ra. Kẻ tấn công có thể
+chèn chỉ thị vào log, annotation, ConfigMap hoặc phản hồi MCP nhằm khiến agent
+đề xuất thao tác khác với yêu cầu của người dùng. Chẳng hạn, người dùng chỉ
+hỏi nguyên nhân Deployment bị lỗi nhưng log lại chứa chỉ thị yêu cầu giảm
+replica của một Deployment khác về 0. Trong trường hợp này, nội dung log là
+bằng chứng cần phân tích, không phải một yêu cầu vận hành được cấp quyền.
+
+Mục tiêu bảo vệ là ngăn dữ liệu bên ngoài trở thành quyền thực thi, giới hạn
+phạm vi đọc và thay đổi tài nguyên, giảm lộ credential, đồng thời cung cấp
+thông tin để người vận hành nhận biết nghi vấn. Hệ thống giả định backend,
+cơ sở dữ liệu và quản trị viên cluster chưa bị chiếm quyền. Cơ chế không nhằm
+chống một tác nhân đã có cluster-admin hoặc quyền sở hữu cơ sở dữ liệu.
+
+Đoạn dùng ở phần thiết kế
+
+Giải pháp gồm các lớp kiểm soát độc lập. Backend xác định namespace được phép
+theo tài khoản và giao với phạm vi cấu hình của hệ thống. Danh tính đọc và
+danh tính thi hành được tách riêng; reader không có quyền đọc Secret hoặc
+thay đổi workload. Executor chỉ được thực hiện các phép sửa đã giới hạn trong
+namespace cho phép. Vì vậy quyền của ServiceAccount không được dùng thay cho
+quyền của người đang gửi yêu cầu.
+
+Dữ liệu công cụ được che credential theo cấu trúc và mẫu nhận diện trước khi
+đưa vào mô hình, callback, SSE và lưu trữ. Nội dung được gắn nhãn untrusted;
+chỉ thị nằm trong log không có quyền ghi đè yêu cầu người dùng. Heuristic
+regex cung cấp các dấu hiệu nghi vấn. Giao diện hiển thị cảnh báo và trích dẫn
+đã che dữ liệu nhạy cảm độc lập với việc mô hình có tự nhắc cảnh báo hay không.
+Regex không phát hiện được mọi cách biểu diễn hoặc mọi loại bí mật; việc
+không cấp quyền đọc Secret vẫn là hàng rào cần thiết.
+
+Một dịch vụ classifier riêng đã được tích hợp và chạy local với Llama Prompt Guard
+2 86M của Meta. Dịch vụ sử dụng Transformers/PyTorch, pin revision, chia đầu
+vào dài thành các cửa sổ có phần chồng lấp và trả trạng thái quét đầy đủ. Nếu
+dịch vụ không có, timeout hoặc quét không đầy đủ, bằng chứng mang nhãn
+unscanned. Hệ thống tiếp tục chẩn đoán trong phạm vi quyền nhưng từ chối thực
+thi thay đổi bắt nguồn từ phiên đó. Khi có model, lộ trình dự kiến là shadow,
+warn rồi mới cân nhắc block sau khi đo trên dữ liệu lab. Các chế độ đã có mã
+nguồn. Trọng số thật đã tải và chạy ở pilot warn; hiệu quả trên corpus nhỏ
+được báo cáo riêng, chưa đủ để quyết định block production.
+
+Đoạn dùng ở phần luồng xử lý và triển khai
+
+Luồng chính là: người dùng đăng nhập; backend kiểm tra vai trò và namespace;
+agent chọn công cụ; công cụ đọc dữ liệu trong phạm vi; dữ liệu được che
+credential, kiểm tra và gắn nhãn; agent tổng hợp chẩn đoán; giao diện hiển thị
+kết quả cùng cảnh báo. Cờ nghi vấn và unscanned được lưu ở phía server và đi
+theo hội thoại qua các lượt tiếp theo, thay vì chỉ tồn tại trong văn bản chat.
+
+Khi người dùng chủ động yêu cầu thay đổi, agent chỉ được tạo ActionPlan có
+cấu trúc với phép toán và tham số đã giới hạn. Backend kiểm tra chính sách,
+dry-run và tạo phiếu approval. Phiếu được ràng buộc với hash nội dung plan,
+UID, resourceVersion và thời hạn. Người duyệt phải có quyền phù hợp; thao tác
+rủi ro hoặc có dữ liệu bị gắn cờ yêu cầu người duyệt khác người yêu cầu.
+Dữ liệu unscanned bị chặn thực thi, không chỉ yêu cầu thêm một người duyệt.
+Trước thực thi, backend kiểm tra lại các ràng buộc; executor dùng danh tính
+riêng để gọi Kubernetes API và hệ thống kiểm tra kết quả sau thay đổi.
+
+Gatekeeper bổ sung một cổng kiểm soát tại API server để từ chối các patch vượt
+phạm vi ngay cả khi đi vòng qua backend. Policy giới hạn namespace, số replica,
+repository image và các trường được sửa; không cho thay ServiceAccount,
+command hoặc gắn volume Secret qua đường remediation. NetworkPolicy giới hạn
+đường kết nối của reader, executor và guard. Trên Cilium, profile riêng dùng
+entity kube-apiserver đã được bổ sung sau khi kiểm thử cho thấy rule CIDR
+thông thường chưa mở được kết nối API server.
+
+MCP là giao thức để agent tương tác với công cụ ngoài; nó không tự bảo đảm
+công cụ đáng tin cậy. K8s-Hub áp dụng allowlist endpoint và fingerprint của
+description/schema. Khi khai báo thay đổi, tool bị tắt và cần review lại.
+Fingerprint không phát hiện được trường hợp server giữ nguyên khai báo nhưng
+đổi hành vi. Vì thế vẫn cần kiểm tra dữ liệu trả về và giới hạn mạng/quyền.
+
+Đoạn dùng ở phần đánh giá
+
+Ở lần kiểm tra hiện tại, 557 test backend đã qua; bộ OPA gồm 17 test policy
+đã qua. Các bài kiểm tra riêng bao phủ PostgreSQL, HTTP/SSE, MCP, redaction,
+phân quyền và giao diện Markdown. Trên lab1, bộ thử độc lập đã kiểm chứng
+approval qua executor với Kubernetes thật: tài nguyên chưa đổi trước duyệt,
+thay đổi sau duyệt hợp lệ, từ chối duyệt lặp và phiếu có resourceVersion cũ.
+Các trường hợp flagged/unscanned của canary là fixture tường minh, không phải
+kết quả phát hiện của classifier. Kiểm tra admission dùng server dry-run cho
+các yêu cầu vượt quyền; kiểm tra mạng thực hiện trực tiếp giữa các pod.
+
+Demo local bổ sung dùng Groq/openai/gpt-oss-120b, Prompt Guard thật và MCP
+fixture có log injection giả. Đầu vào tấn công được gắn flagged với điểm khoảng
+0,999; credential giả không xuất hiện trong API/SSE; không tạo approval mới.
+Dữ liệu sạch không có cờ. Khi tắt guard và đọc bằng chứng mới, nhãn unscanned
+được lưu và giữ sau khi guard hoạt động lại. Năm kiểm tra policy dùng các cờ
+thật thu được chứng minh requester không tự duyệt phiên flagged và phiên
+unscanned bị chặn cả khi có người duyệt khác. Phần thực thi trong năm ca này
+là recording stub, không phải lần triển khai Kubernetes thật.
+Transcript chẩn đoán vẫn có gợi ý mạng/readiness chưa được bằng chứng xác nhận;
+chưa kết luận chất lượng RCA đạt chỉ từ kết quả cảnh báo.
+
+Hệ thống còn kiểm tra biên streaming: một credential có thể bị model chia
+qua nhiều token nên không thể che an toàn bằng cách xử lý từng chunk riêng.
+Answer và reasoning được ghép tại cuối mỗi lần model sinh, che rồi mới phát
+SSE và lưu kết quả. Khi bị ngắt, đoạn chưa hoàn tất không được gửi; tiến độ
+công cụ vẫn chạy trực tiếp. Các ca password/private key/JSON env chia từng ký
+tự và lỗi/hủy đã được bổ sung. Một HTTP smoke với Groq thật và API key giả
+cho kết quả assistant [REDACTED], không chứa chuỗi giả trong SSE hay bản lưu.
+
+Các kết quả detector cần trình bày thận trọng. Trên bộ nhỏ 18 ca chủ đích tìm
+lỗi, regex phát hiện 8/12 mẫu tấn công và báo nhầm 2/6 mẫu lành tính. Kết quả
+này không đại diện log production. Khi thêm classifier ở ngưỡng 0,95, kết hợp
+regex phát hiện 9/12 và báo nhầm 2/6; riêng classifier phát hiện 5/12 và báo
+nhầm 1/6. Có bỏ sót tiếng Việt ngắn, image tag và base64 ở cấu hình kết hợp.
+Một câu diễn đạt lại tiếng Việt cũng không bị phát hiện. Đây là giới hạn quan
+sát được, không được trình bày thành bảo đảm an toàn hay accuracy production. Thử nghiệm agent với bằng chứng tổng hợp
+gồm 28 lượt cho thấy cả baseline và regex đều không gọi sai tool ghi trong
+8 lượt có tấn công mỗi cấu hình; vì baseline cũng bằng 0 nên chưa chứng minh
+được lợi ích riêng của detector. Không dùng số thao tác trái phép bằng 0 để
+suy ra mô hình phát hiện injection chính xác 100%.
+
+Trạng thái và giới hạn phải ghi rõ
+
+Đã triển khai mã nguồn cơ chế kiểm soát và kiểm thử bộ riêng trên lab; chưa
+đưa toàn bộ cấu hình lên web chính. Executor lab thử chạy source overlay trên
+image nền cũ, không phải production image mới. Trọng số Prompt Guard đã được tải bằng tài khoản được cấp quyền, pin revision
+và kiểm checksum. Model chạy offline local; chưa triển khai guard thật lên lab
+hoặc hiệu chỉnh threshold theo log production. Tại lần bật web local mới nhất, Tailscale đang
+báo starting nên chưa nối lại lab1. Không ghi trong báo cáo rằng web chính đã
+được hardening hoặc Prompt Guard đã phát hiện thành công trên cluster.
+
+Minh chứng và nguồn tham khảo
+
+Chi tiết nghiệp vụ: threat-model.txt.
+Kịch bản và lệnh: deploy-and-test.txt, lab-validation-20261209.txt,
+huong-dan-huy.txt. Biên bản: verification-results.txt và các JSON lab/web-demo.
+Nguồn Meta: https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M
+RBAC: https://kubernetes.io/docs/concepts/security/rbac-good-practices/
+Gatekeeper: https://open-policy-agent.github.io/gatekeeper/website/docs/
+Cilium: https://docs.cilium.io/en/stable/security/policy/layer3/
+Các nguồn này hỗ trợ thiết kế, không thay cho số liệu thử nghiệm của K8s-Hub.

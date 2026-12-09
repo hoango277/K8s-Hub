@@ -54,6 +54,20 @@ async def _dry_run_op(op: K8sOp) -> tuple[str | None, str | None]:
         return None, str(res.api_error(status, before, _label(op)))
     else:
         before_obj = before
+    from app.core.config import get_settings
+
+    if before_obj is not None and get_settings().SECURITY_HARDENED:
+        meta = before_obj.get("metadata") or {}
+        version = {k: str(meta[k]) for k in ("uid", "resourceVersion") if meta.get(k)}
+        if len(version) != 2:
+            return None, "Cannot bind approval: target UID/resourceVersion is missing."
+        if op.preconditions and op.preconditions != version:
+            return None, "Target changed: create a new proposal."
+        op.preconditions = version
+        if op.method in ("PATCH", "PUT") and isinstance(op.body, dict):
+            op.body.setdefault("metadata", {}).update(version)
+        elif op.method == "DELETE":
+            op.body = {**(op.body or {}), "preconditions": version}
     is_apply = op.content_type == "application/apply-patch+yaml"  # creates when missing
     if op.method in ("PATCH", "PUT", "DELETE") and not is_apply:
         if before_obj is None:

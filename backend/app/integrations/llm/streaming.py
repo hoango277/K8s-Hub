@@ -26,10 +26,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from app.modules.tools.redact import redact_external_text, redact_object
 from app.schemas.events import (
     ApprovalRequiredEvent,
     ErrorEvent,
     EventStream,
+    SecurityNoticeEvent,
     ThinkingEvent,
     TokenEvent,
     ToolCallEndEvent,
@@ -83,6 +85,7 @@ class StreamCollector:
     """What remains after the stream has finished."""
 
     content: str = ""
+    security_flags: list[dict[str, Any]] = field(default_factory=list)
 
     # The model's own thinking. Empty when the provider doesn't expose reasoning.
     reasoning: str = ""
@@ -128,9 +131,7 @@ def _text_of(content: Any) -> str:
             if isinstance(block, str):
                 parts.append(block)
             elif (
-                isinstance(block, dict)
-                and block.get("type") == "text"
-                and not block.get("thought")
+                isinstance(block, dict) and block.get("type") == "text" and not block.get("thought")
             ):
                 parts.append(str(block.get("text", "")))
         return "".join(parts)
@@ -199,7 +200,11 @@ async def stream_graph_events(
     collector: StreamCollector,
     config: dict[str, Any] | None = None,
 ) -> AsyncIterator[dict[str, str]]:
-    """Run the graph and yield SSE frames in real time.
+    """Run the graph, stream tool progress and emit sanitized completed model calls.
+
+    Raw model chunks stay private until the model call finishes: redacting
+    each chunk independently leaks credentials split over token boundaries.
+    A failed/cancelled call's unfinished text is discarded, not flushed.
 
     The final result is written into `collector`; this function only yields
     frames to send. Errors become an `ErrorEvent` rather than being raised,
@@ -213,6 +218,28 @@ async def stream_graph_events(
     parents: dict[str, list[str]] = {}
     text_parts: list[str] = []
     reasoning_parts: list[str] = []
+    pending: dict[str, dict[str, list[str]]] = {}
+
+    def flush_model(run_id: str) -> list[dict[str, str]]:
+        frames = []
+        parts = pending.pop(run_id, {})
+        for field_name, event_type in (("reasoning", ThinkingEvent), ("text", TokenEvent)):
+            chunks = parts.get(field_name, [])
+            original = "".join(chunks)
+            sanitized = redact_external_text(original)
+            # Preserve chunk boundaries for unchanged content; never reuse the
+            # original slices when a replacement spans those boundaries.
+            safe_chunks = chunks if sanitized == original else [sanitized]
+            for content in safe_chunks:
+                if not content:
+                    continue
+                if field_name == "reasoning":
+                    reasoning_parts.append(content)
+                    collector.add_reasoning(content)
+                else:
+                    text_parts.append(content)
+                frames.append(stream.emit(event_type(content=content)))
+        return frames
 
     try:
         async for event in graph.astream_events(state, config=config, version="v2"):
@@ -221,22 +248,24 @@ async def stream_graph_events(
             # --- The model is emitting text ---
             if kind == "on_chat_model_stream":
                 chunk = event["data"]["chunk"]
+                parts = pending.setdefault(
+                    str(event.get("run_id") or "model"), {"text": [], "reasoning": []}
+                )
 
                 # Reasoning first, since it arrives before the answer. The two
                 # travel on separate paths and must NOT be mixed together.
                 reasoning = _reasoning_of(chunk)
                 if reasoning:
-                    reasoning_parts.append(reasoning)
-                    collector.add_reasoning(reasoning)
-                    yield stream.emit(ThinkingEvent(content=reasoning))
+                    parts["reasoning"].append(reasoning)
 
                 text = _text_of(getattr(chunk, "content", ""))
                 if text:
-                    text_parts.append(text)
-                    yield stream.emit(TokenEvent(content=text))
+                    parts["text"].append(text)
 
             # --- The model finished a turn: read the token counts ---
             elif kind == "on_chat_model_end":
+                for frame in flush_model(str(event.get("run_id") or "model")):
+                    yield frame
                 usage = getattr(event["data"].get("output"), "usage_metadata", None)
                 if usage:
                     # One turn can call the model several times (each tool round
@@ -244,14 +273,15 @@ async def stream_graph_events(
                     collector.prompt_tokens = (collector.prompt_tokens or 0) + int(
                         usage.get("input_tokens", 0)
                     )
-                    collector.completion_tokens = (
-                        collector.completion_tokens or 0
-                    ) + int(usage.get("output_tokens", 0))
+                    collector.completion_tokens = (collector.completion_tokens or 0) + int(
+                        usage.get("output_tokens", 0)
+                    )
 
             # --- A tool starts running ---
             elif kind == "on_tool_start":
                 call_id = str(event["run_id"])
                 args = event["data"].get("input") or {}
+                args = redact_object(args)
                 if not isinstance(args, dict):
                     args = {"input": str(args)}
 
@@ -265,9 +295,7 @@ async def stream_graph_events(
                 parents[call_id] = [str(p) for p in event.get("parent_ids") or []]
                 collector.tool_calls.append(record)
 
-                yield stream.emit(
-                    ToolCallStartEvent(id=call_id, name=record.name, args=args)
-                )
+                yield stream.emit(ToolCallStartEvent(id=call_id, name=record.name, args=args))
 
             # --- The tool finished ---
             elif kind == "on_tool_end":
@@ -280,9 +308,8 @@ async def stream_graph_events(
                     continue
 
                 content, is_error = _tool_result(event["data"].get("output"))
-                record.duration_ms = int(
-                    (time.perf_counter() - record._started) * 1000
-                )
+                content = redact_external_text(content)
+                record.duration_ms = int((time.perf_counter() - record._started) * 1000)
                 record.status = "error" if is_error else "ok"
                 if is_error:
                     record.error = _truncate(content)
@@ -299,9 +326,19 @@ async def stream_graph_events(
                     )
                 )
 
+            elif kind == "on_custom_event" and event["name"] == "security_notice":
+                data = redact_object(event.get("data") or {})
+                notice = SecurityNoticeEvent.model_validate(data)
+                from app.modules.nl_command.injection import merge_flags
+
+                collector.security_flags = merge_flags(
+                    collector.security_flags, [notice.model_dump(exclude={"seq", "type"})]
+                )
+                yield stream.emit(notice)
+
             # --- A write tool proposed a change (tools/builtin/actions.py) ---
             elif kind == "on_custom_event" and event["name"] == "approval_required":
-                data = event.get("data") or {}
+                data = redact_object(event.get("data") or {})
                 call_id = _owning_call(event, running, parents, tool=data.get("tool"))
                 record = running.get(call_id) if call_id else None
                 if record is not None:
@@ -316,6 +353,12 @@ async def stream_graph_events(
                         dry_run_output=data.get("dry_run_output"),
                     )
                 )
+
+        # Successful graph completion is also a safe boundary for adapters
+        # that omit a model-end event. Never run this fallback from finally.
+        for run_id in list(pending):
+            for frame in flush_model(run_id):
+                yield frame
 
     except asyncio.CancelledError:
         # The user closed the tab or pressed stop. Not an error — let the

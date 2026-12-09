@@ -244,6 +244,8 @@ export function ApprovalCard({
   // Older rows predate the field; treat missing as "nothing flagged".
   const flags = a.risk_flags ?? [];
   const flagged = flags.length > 0;
+  const unscanned = flags.some((f) => f.status === "unscanned" || f.signals.includes("unscanned"));
+  const separateReviewer = (dangerous || ["set_image", "delete_pod", "mcp"].includes(a.kind) || flagged) && me?.email.toLowerCase() === a.requested_by_email.toLowerCase();
   const flaggedTools = [...new Set(flags.map((f) => f.tool))].join(", ");
   // One revert at a time, and none once it ran: its card (or status line) replaces the
   // button. A rejected, failed or expired revert can be proposed again. To redo the
@@ -306,12 +308,13 @@ export function ApprovalCard({
         >
           <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--destructive)]" />
           <div className="space-y-1">
-            <p className="font-medium text-[var(--destructive)]">Possible prompt injection</p>
+            <p className="font-medium text-[var(--destructive)]">{unscanned ? "Unscanned evidence — execution blocked" : "Possible prompt injection — separate reviewer required"}</p>
             <p className="leading-relaxed">
-              Before proposing this, the assistant read text addressed to it in the output of{" "}
-              <span className="font-mono">{flaggedTools}</span>. The request may come from cluster data, not
-              from the user. Check that it matches what they asked.
+              {unscanned
+                ? "The classifier could not scan all evidence. This is not proof of an attack. Restore scanning and start a fresh diagnosis before making changes."
+                : <>The assistant read suspicious text from <span className="font-mono">{flaggedTools}</span>. Check the exact change against the user&apos;s request; another engineer must review it.</>}
             </p>
+            {flags.filter((f) => f.excerpt).map((f, index) => <details key={`${f.hash ?? f.tool}-${index}`}><summary className="cursor-pointer">Redacted source quotation · {f.tool}</summary><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all">{f.excerpt}</pre></details>)}
           </div>
         </div>
       )}
@@ -451,11 +454,11 @@ export function ApprovalCard({
             <Button
               variant={dangerous ? "destructive" : "primary"}
               size="sm"
-              disabled={approve.isPending}
+              disabled={approve.isPending || unscanned || separateReviewer}
               onClick={() => setConfirming(true)}
             >
               {approve.isPending ? <Spinner /> : <CircleCheck aria-hidden />}
-              {approve.isPending ? "Running…" : "Approve and run"}
+              {approve.isPending ? "Running…" : unscanned ? "Blocked: unscanned evidence" : separateReviewer ? "Another reviewer required" : "Approve and run"}
             </Button>
             <Button variant="outline" size="sm" disabled={approve.isPending} onClick={() => setRejecting(true)}>
               <Ban aria-hidden />

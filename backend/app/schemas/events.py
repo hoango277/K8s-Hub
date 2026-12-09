@@ -113,6 +113,19 @@ class ToolCallEndEvent(BaseEvent):
     error: str | None = Field(default=None, description="Only present when status='error'")
 
 
+class SecurityNoticeEvent(BaseEvent):
+    type: Literal["security_notice"] = "security_notice"
+    tool: str
+    status: Literal["flagged", "unscanned"]
+    signals: list[str] = Field(default_factory=list)
+    excerpt: str = ""
+    reason: str | None = None
+    hash: str | None = None
+    score: float | None = None
+    revision: str | None = None
+    mode: str | None = None
+
+
 class PlanStep(BaseModel):
     """One step in the plan the assistant proposes."""
 
@@ -213,6 +226,7 @@ AgentEvent = Annotated[
     | StepEvent
     | ToolCallStartEvent
     | ToolCallEndEvent
+    | SecurityNoticeEvent
     | PlanEvent
     | ApprovalRequiredEvent
     | ApprovalResolvedEvent
@@ -278,6 +292,7 @@ __all__ = [
     "TokenEvent",
     "ToolCallEndEvent",
     "ToolCallStartEvent",
+    "SecurityNoticeEvent",
     "ToolStatus",
     "VerifyResultEvent",
     "to_sse",

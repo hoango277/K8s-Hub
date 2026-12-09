@@ -71,6 +71,7 @@ class Message(Base, TimestampMixin):
     # The reasoning split around tool calls: [{"text", "at_tool"}]. NULL for
     # messages saved before 30/09/2026 — the UI then shows `reasoning` as one step.
     reasoning_steps: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
+    security_flags: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
 
     # Order within the conversation, starting at 1. Not based on created_at
     # because two messages can be written within the same millisecond.

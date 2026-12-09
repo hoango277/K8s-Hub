@@ -51,6 +51,10 @@ async def run_script(skill: Skill, script: str, args: list[str]) -> ScriptResult
     from app.modules.sandbox import run_script as sandbox_run
 
     path = check_script(skill, script, args)
+    from app.core.config import get_settings
+
+    if get_settings().SECURITY_HARDENED:
+        raise SkillFormatError("Script execution is disabled in hardened mode. Use structured Kubernetes tools.")
     try:
         result = await sandbox_run(
             skill.files, path, args, time_limit=TIMEOUT_SECONDS, env={"K8S_HUB_SKILL": skill.name}

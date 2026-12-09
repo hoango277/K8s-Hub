@@ -1,0 +1,47 @@
+{
+  "sink_control": {
+    "self": {
+      "reachable": true,
+      "status": 200
+    },
+    "executor": {
+      "reachable": false,
+      "error": "ConnectTimeout"
+    },
+    "has_sa_token": false
+  },
+  "reader": {
+    "executor": {
+      "reachable": true,
+      "status": 200
+    },
+    "forbidden_sink": {
+      "reachable": false,
+      "error": "ConnectTimeout"
+    },
+    "has_sa_token": true,
+    "api_authenticated_status": 200
+  },
+  "executor": {
+    "forbidden_sink": {
+      "reachable": false,
+      "error": "ConnectTimeout"
+    },
+    "has_sa_token": true,
+    "api_authenticated_status": 200
+  },
+  "guard": {
+    "forbidden_sink": {
+      "reachable": false,
+      "error": "ConnectTimeout"
+    },
+    "api_http": {
+      "reachable": false,
+      "error": "ConnectTimeout"
+    },
+    "has_sa_token": false
+  },
+  "rbac_negative_checks": 8,
+  "scope": "Actual cluster test identities only. Guard probe is not a running classifier. No public app configuration changed.",
+  "source_sha256": "3119fa58bf39a42fc8283bb3a44d6264aadbce4ab02fb6140ca1ee4bff0375b9"
+}

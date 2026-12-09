@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import or_, select, true
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.rca import RcaRun
@@ -22,10 +22,21 @@ SYSTEM_TRIGGERS = ("alert", "scan")
 def visible_to(user: Any):
     """SQL filter on RcaRun. `user` needs `.id` and `.role` (a User or an approval Actor)."""
     from app.api.deps import has_role  # lazy: deps imports half the app
+    from app.core.permissions import namespace_filter, namespace_scope
+
+    scope = namespace_scope(user)
+    scoped = namespace_filter(RcaRun.namespace, user)
+    if scope is not None:
+        # A report focused on A can still contain B. Hide historical reports
+        # whose recorded collection scope cannot be proven safe for this user.
+        scoped = and_(scoped, or_(RcaRun.graph.is_(None), RcaRun.graph["namespaces"].contained_by(sorted(scope))))
 
     if has_role(user, ("engineer",)):
-        return true()
-    return or_(RcaRun.requested_by == user.id, RcaRun.trigger.in_(SYSTEM_TRIGGERS))
+        return scoped
+    return and_(
+        scoped,
+        or_(RcaRun.requested_by == user.id, RcaRun.trigger.in_(SYSTEM_TRIGGERS)),
+    )
 
 
 async def get_visible(db: AsyncSession, run_id: uuid.UUID, user: Any) -> RcaRun | None:

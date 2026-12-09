@@ -67,6 +67,19 @@ export interface ToolCallStartEvent extends BaseEvent {
 }
 
 /** The tool finished. `id` matches the corresponding tool_call_start. */
+export interface SecurityNoticeEvent extends BaseEvent {
+  type: "security_notice";
+  tool: string;
+  status: "flagged" | "unscanned";
+  signals: string[];
+  excerpt: string;
+  reason?: string | null;
+  hash?: string | null;
+  score?: number | null;
+  revision?: string | null;
+  mode?: string | null;
+}
+
 export interface ToolCallEndEvent extends BaseEvent {
   type: "tool_call_end";
   id: string;
@@ -161,6 +174,7 @@ export type AgentEvent =
   | StepEvent
   | ToolCallStartEvent
   | ToolCallEndEvent
+  | SecurityNoticeEvent
   | PlanEvent
   | ApprovalRequiredEvent
   | ApprovalResolvedEvent
@@ -183,6 +197,7 @@ export const AGENT_EVENT_TYPES = [
   "tool_call_end",
   "plan",
   "approval_required",
+  "security_notice",
   "approval_resolved",
   "verify_result",
   "error",

@@ -7,6 +7,7 @@ import { API_BASE } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { streamAgentEvents } from "@/lib/sse";
 import type { AgentEvent } from "@/types/events";
+import type { SecurityNotice } from "@/types/chat";
 
 /** A tool call in progress, built up from the start and end events. */
 export interface LiveToolCall {
@@ -42,6 +43,7 @@ export interface LiveTurn {
   thinkingSince: number | null;
 
   toolCalls: LiveToolCall[];
+  securityNotices: SecurityNotice[];
   status: "streaming" | "error" | "done";
   error: { code: string; message: string; retryable: boolean } | null;
   traceId: string | null;
@@ -57,6 +59,7 @@ function startTurn(question: string): LiveTurn {
     thinkingMs: 0,
     thinkingSince: null,
     toolCalls: [],
+    securityNotices: [],
     status: "streaming",
     error: null,
     traceId: null,
@@ -87,6 +90,8 @@ function finalizeThinking(t: LiveTurn): LiveTurn {
  */
 function applyEvent(t: LiveTurn, ev: AgentEvent): LiveTurn {
   switch (ev.type) {
+    case "security_notice":
+      return { ...t, securityNotices: [...t.securityNotices, ev] };
     case "thinking": {
       // Same rule as the backend's StreamCollector.add_reasoning, so the live
       // view and the reloaded message show the same order.

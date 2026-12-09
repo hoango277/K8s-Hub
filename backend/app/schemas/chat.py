@@ -92,6 +92,7 @@ class MessageOut(BaseModel):
     # The same reasoning split around tool calls, in order. None for older
     # messages: show `reasoning` as a single step then.
     reasoning_steps: list[ReasoningStep] | None = None
+    security_flags: list[dict[str, Any]] | None = None
 
     position: int
     status: MessageStatus

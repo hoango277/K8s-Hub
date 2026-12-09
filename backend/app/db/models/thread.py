@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -53,6 +53,7 @@ class ChatThread(Base, TimestampMixin):
     cluster: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    security_flags: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
 
     # Opened with "Ask in chat" from a diagnosis: every turn of this thread tells
     # the assistant which run it is about (chat.py → CONVERSATION CONTEXT). Only

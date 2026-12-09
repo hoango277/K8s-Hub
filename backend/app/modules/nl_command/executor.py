@@ -16,6 +16,7 @@ from typing import Any
 from app.integrations.k8s import resources as res
 from app.modules.nl_command.planner import ActionPlan
 from app.modules.sandbox import SandboxError, run_command
+from app.modules.tools.redact import redact_object, redact_text
 
 MAX_OUTPUT = 6000
 
@@ -74,7 +75,7 @@ async def snapshot(plan: ActionPlan) -> list[dict[str, Any]] | None:
             entry["error"] = str(res.api_error(status, data, f"{op.kind} {op.name}"))
         else:
             entry["existed"] = True
-            obj = restorable(data)
+            obj = redact_object(restorable(data))
             if len(json.dumps(obj)) > SNAPSHOT_MAX_BYTES:
                 entry["too_large"] = True
             else:
@@ -106,11 +107,23 @@ async def _execute_mcp(call: dict) -> tuple[bool, str]:
     from app.services import tool_service
 
     try:
+        from app.core.config import get_settings
+        from app.modules.tools.mcp import mcp_tool_name
+        from app.modules.tools.registry import registry
+
+        if get_settings().SECURITY_HARDENED:
+            current = registry.mcp_record(mcp_tool_name(call["server"], call["tool"]))
+            if (current is None or not current.enabled or not current.requires_approval
+                or current.server_id != call["server_id"] or current.server_url != call["url"]
+                or not call.get("fingerprint") or current.fingerprint != call["fingerprint"]):
+                return False, "MCP policy or definition changed after proposal; create a new proposal."
         token = await tool_service.server_token(call["server_id"])
+        if get_settings().SECURITY_HARDENED:
+            await mcp_client.verify_pin(call["url"], call["tool"], call["fingerprint"], token)
         out = await mcp_client.call_tool(call["url"], call["tool"], call["args"], token)
     except (mcp_client.McpError, LookupError) as exc:
         return False, str(exc)
-    return True, out[:MAX_OUTPUT]
+    return True, redact_text(out)[:MAX_OUTPUT]
 
 
 async def execute(plan: ActionPlan) -> tuple[bool, str]:

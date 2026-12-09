@@ -46,6 +46,7 @@ dependencies = [
     # --- Kubernetes / observability sources ---
     "kubernetes-asyncio>=31.1.0",
     "httpx>=0.28.0",
+    "httpx2>=2.13,<3",
     "pyyaml>=6.0.2",
 
     # --- Observability of the LLM/agent (use case) ---
@@ -66,6 +67,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+guard = ["transformers>=4.51,<5", "torch>=2.6,<3", "sentencepiece>=0.2", "protobuf>=5"]
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",

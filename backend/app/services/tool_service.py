@@ -31,6 +31,7 @@ from app.db.session import get_sessionmaker
 from app.modules.tools import mcp_client
 from app.modules.tools.custom import COMMAND, NAME, CustomToolDef
 from app.modules.tools.mcp import McpToolRecord, mcp_tool_name
+from app.modules.tools.redact import redact_object, redact_text
 from app.modules.tools.registry import registry
 from app.modules.tools.schema import ToolSpec
 
@@ -223,7 +224,7 @@ async def server_token(server_id: str) -> str | None:
     Raises LookupError when the server was removed since."""
     async with get_sessionmaker()() as db:
         server = await db.get(McpServer, uuid.UUID(str(server_id)))
-        if server is None:
+        if server is None or not server.enabled:
             raise LookupError("This MCP server was removed; the call can't run.")
         return _token(server)
 
@@ -234,6 +235,10 @@ def _check_url(url: str) -> str:
         raise ToolServiceError(
             "The URL must start with http:// or https://, e.g. http://host:8000/mcp"
         )
+    try:
+        mcp_client.check_url(url.strip())
+    except mcp_client.McpError as exc:
+        raise ToolServiceError(str(exc)) from exc
     return url.strip()
 
 
@@ -264,6 +269,7 @@ async def refresh_server(db: AsyncSession, server: McpServer, *, _mcp_server: An
     rows = []
     for t in remote:
         old = known.get(t.name)
+        changed = old is not None and (old.description != t.description or old.input_schema != t.input_schema)
         rows.append(
             McpTool(
                 server_id=server.id,
@@ -271,8 +277,8 @@ async def refresh_server(db: AsyncSession, server: McpServer, *, _mcp_server: An
                 description=t.description,
                 input_schema=t.input_schema,
                 read_only_hint=t.read_only_hint,
-                enabled=old.enabled if old else False,
-                requires_approval=old.requires_approval if old else True,
+                enabled=old.enabled if old and not changed else False,
+                requires_approval=old.requires_approval if old and not changed else True,
                 policy_updated_by=old.policy_updated_by if old else None,
                 policy_updated_at=old.policy_updated_at if old else None,
             )
@@ -390,9 +396,9 @@ async def run_tool(
         tool=spec.name,
         actor_id=actor.id,
         actor_email=actor.email,
-        args=jsonable_encoder(args),
+        args=redact_object(jsonable_encoder(args)),
         ok=ok,
-        output=text[:MAX_STORED_OUTPUT],
+        output=redact_text(text)[:MAX_STORED_OUTPUT],
         duration_ms=int((time.perf_counter() - started) * 1000),
     )
     db.add(run)

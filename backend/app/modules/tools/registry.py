@@ -82,6 +82,17 @@ class ToolRegistry:
         """Why this tool can't run now, or None if it can."""
         if not self.is_enabled(spec):
             return "This tool is disabled."
+        from app.core.config import get_settings
+        from app.core.permissions import current_actor
+
+        settings = get_settings()
+        actor = current_actor()
+        if settings.SECURITY_HARDENED and not settings.SECURITY_ALLOW_FREEFORM_ACTIONS:
+            if spec.source == "custom" or spec.name in {"apply_manifest", "delete_resource"}:
+                return "Free-form tools are disabled by security policy."
+        if settings.SECURITY_HARDENED and spec.source.startswith("mcp:"):
+            if actor is not None and actor.role != "admin":
+                return "External MCP tools are restricted to administrators until user scope is enforced by that server."
         return spec.unavailable()
 
     def chat_tools(self) -> list[Any]:

@@ -164,6 +164,9 @@ async def add_user_message(
     db: AsyncSession, thread: ChatThread, content: str
 ) -> Message:
     """Store the user's question, and set the title if this is the first one."""
+    from app.modules.tools.redact import redact_text
+
+    content = redact_text(content)
     position = await next_position(db, thread.id)
 
     message = Message(
@@ -246,17 +249,20 @@ async def finish_assistant_message(
     `tool_calls` is a list of flat dicts collected by the streaming layer —
     dicts rather than ORM objects so that layer does not have to import models.
     """
-    message.content = content
+    from app.modules.tools.redact import redact_object, redact_text
+
+    message.content = redact_text(content)
     # Store an empty string as NULL: saves space and distinguishes 'none' from ''.
-    message.reasoning = reasoning or None
-    message.reasoning_steps = list(reasoning_steps) or None
+    message.reasoning = redact_text(reasoning) or None
+    message.reasoning_steps = redact_object(list(reasoning_steps)) or None
     message.status = "error" if error else "complete"
-    message.error = error
+    message.error = redact_text(error or "") or None
     message.latency_ms = latency_ms
     message.prompt_tokens = prompt_tokens
     message.completion_tokens = completion_tokens
 
     for tc in tool_calls:
+        tc = redact_object(tc)
         db.add(
             ToolCall(
                 message_id=message.id,

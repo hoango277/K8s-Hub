@@ -156,6 +156,9 @@ async def _namespaces_for(kind: res.Kind, namespace: str) -> list[str | None]:
     """Which namespaces a list call covers. Empty namespace = all of them,
     unless an allowed list is set: then exactly those."""
     if not kind.namespaced:
+        from app.modules.tools.guard import check_cluster_access
+
+        check_cluster_access()
         return [None]
     if namespace:
         return [check_namespace(namespace)]
@@ -268,6 +271,10 @@ async def describe_resource(kind: str, name: str, namespace: str = "") -> str:
     try:
         rkind = await res.resolve_kind(kind)
         check_name(rkind.kind, name)
+        if not rkind.namespaced:
+            from app.modules.tools.guard import check_cluster_access
+
+            check_cluster_access()
         ns = check_namespace(namespace) if rkind.namespaced else None
         if rkind.namespaced and not ns:
             raise ToolInputError(f"{rkind.kind} is namespaced: give its namespace.")

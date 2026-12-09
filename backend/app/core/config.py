@@ -261,6 +261,22 @@ class Settings(BaseSettings):
     OPENROUTER_MAX_TOKENS: int = Field(default=2048, gt=0, le=32768)
 
     # --- Kubernetes ---
+    # Startup-only policy, never editable by the agent or Settings UI.
+    SECURITY_HARDENED: bool = True
+    K8S_USER_NAMESPACES: dict[str, list[str]] = Field(default_factory=dict)
+    K8S_ALLOWED_IMAGE_PREFIXES: list[str] = Field(default_factory=list)
+    K8S_CONTROL_NAMESPACE: str = "k8s-hub"
+    SECURITY_MAX_CHANGES_PER_THREAD: int = Field(default=5, ge=1, le=50)
+    SECURITY_ALLOW_FREEFORM_ACTIONS: bool = False
+    MCP_ALLOWED_URLS: list[str] = Field(default_factory=list)
+    PROMPT_GUARD_URL: str = ""
+    PROMPT_GUARD_MODEL_REVISION: str = "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"
+    PROMPT_GUARD_MODE: Literal["shadow", "warn", "block"] = "shadow"
+    PROMPT_GUARD_THRESHOLD: float = Field(default=0.95, ge=0, le=1)
+    PROMPT_GUARD_TIMEOUT_SECONDS: float = Field(default=3, gt=0, le=30)
+    K8S_EXECUTOR_URL: str = ""
+    K8S_EXECUTOR_TOKEN: str = Field(default="", repr=False)
+    K8S_ALLOW_LOCAL_EXECUTOR: bool = False
     # No KUBECONFIG / K8S_IN_CLUSTER setting: the Kubernetes client finds its
     # credentials like kubectl — the pod's ServiceAccount when running as a pod,
     # otherwise the kubectl kubeconfig (app/integrations/k8s/client.py).

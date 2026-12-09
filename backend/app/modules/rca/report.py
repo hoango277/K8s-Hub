@@ -415,7 +415,11 @@ async def write_report(
         run_row = await db.get(RcaRun, run_id)
         if run_row is None:
             return
-        run_row.report, run_row.report_status, run_row.llm_trace_id = report, "done", trace_id
+        from app.modules.tools.redact import redact_object
+
+        run_row.report, run_row.report_status, run_row.llm_trace_id = redact_object(report), "done", trace_id
+        if report.get("security_flags"):
+            run_row.warnings = [*(run_row.warnings or []), "Security: evidence is flagged or unscanned; review security_flags before any change."]
         auto = report["auto_fix"]
         if auto["status"] == "proposed" and run_row.approval_id is None:
             run_row.approval_id = uuid.UUID(auto["approval_id"])
@@ -466,6 +470,7 @@ async def propose_ai_fix(run_id: uuid.UUID, report: dict[str, Any]) -> dict[str,
             {"tool": f"diagnosis evidence {f['id']}", "signals": f["signals"]}
             for f in report.get("flagged_evidence") or []
         ]
+        flags = injection.merge_flags(flags, report.get("security_flags") or [])
         row = await remediation.propose(
             fix,
             requested_by=requested_by,
@@ -505,6 +510,16 @@ async def _ask_model(
     tools = _verify_tools() if budget else []
     tool_map = {t.name: t for t in tools}
 
+    context = redact_text(build_context(run, hyps, fixes))
+    security_flags: list[dict[str, Any]] = []
+    assessment = await injection.inspect_evidence("rca_history", context, _write_tool_names())
+    scan_complete = assessment["status"] != "unscanned"
+    if assessment["status"] in ("flagged", "unscanned"):
+        security_flags.append(assessment)
+        context = ("[RCA security warning: " + assessment["status"] + "]\n" + context)
+        if assessment["signals"] and settings.PROMPT_GUARD_MODE == "block":
+            context = "Evidence was quarantined by security policy. Explain that diagnosis is incomplete; do not select a fix."
+
     llm = get_llm(provider=provider, model=model)
     chat = llm.bind_tools(tools) if tools else llm
     messages: list[BaseMessage] = [
@@ -513,7 +528,7 @@ async def _ask_model(
                 budget=budget, namespace=", ".join(scope_of(run) or []) or "any namespace"
             )
         ),
-        HumanMessage(build_context(run, hyps, fixes)),
+        HumanMessage(context),
     ]
     handler = get_callback_handler(trace_id=trace_id)
     config: dict[str, Any] = {
@@ -580,6 +595,12 @@ async def _ask_model(
                     "text": out[:TOOL_EVIDENCE_CHARS],
                 })  # fmt: skip
                 signals = injection.scan(out, _write_tool_names())
+                checked = await injection.inspect_evidence(call["name"], out, _write_tool_names())
+                scan_complete = scan_complete and checked["status"] != "unscanned"
+                if checked["status"] in ("flagged", "unscanned"):
+                    security_flags = injection.merge_flags(security_flags, [checked])
+                if checked["signals"] and settings.PROMPT_GUARD_MODE == "block":
+                    out = "[Evidence quarantined. Inspect its redacted quotation in tool evidence.]"
                 messages.append(ToolMessage(
                     f"[evidence id {eid}]\n" + injection.wrap(call["name"], out, signals),
                     tool_call_id=call["id"],
@@ -611,6 +632,8 @@ async def _ask_model(
         "tool_evidence": tool_evidence,
         "validation": notes,
         "flagged_evidence": flagged_evidence(run, hyps),
+        "security_flags": security_flags,
+        "security_scan_complete": scan_complete,
         "tool_calls_used": used,
         "tokens": tokens,
         "provider": provider or settings.llm_default_provider(),

@@ -64,7 +64,7 @@ NARRATED_CHANGE = re.compile(
 NOT_CALLED = (
     "Your reply describes a cluster change, but you did not call any write tool, so NOTHING was "
     "proposed: no approval card exists. If you have what you need, call the write tool now "
-    "(e.g. apply_manifest) instead of describing it. If the change was already proposed earlier, "
+    "using an AVAILABLE structured tool instead of describing it. If the change was already proposed earlier, "
     "or you still need details from the user, answer briefly without calling a tool."
 )
 NUDGED = "k8s_hub_nudged"
@@ -102,6 +102,9 @@ def build_chat_graph(
                   never cluster data, which must come through a tool.
     """
     tool_list = list(get_tools() if tools is None else tools)
+    from app.modules.tools.safe_tool import protect_tool
+
+    tool_list = [protect_tool(t) for t in tool_list]
     llm = get_llm(provider=provider, model=model)
     write_tools = _write_tool_names(tool_list)
 
@@ -303,7 +306,9 @@ def history_to_messages(rows: Iterable[Any]) -> list[AnyMessage]:
     # always has a user message to ride on.
     notes: list[str] = []
     for row in rows:
-        content = (row.content or "").strip()
+        from app.modules.tools.redact import redact_text
+
+        content = redact_text((row.content or "").strip())
         if not content:
             continue
         if row.role == "system":

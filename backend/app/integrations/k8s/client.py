@@ -121,8 +121,18 @@ def _translate(exc: Exception, what: str) -> K8sError:
     return K8sError(f"Could not reach the Kubernetes API: {type(exc).__name__}: {exc}")
 
 
+def _check_namespace(namespace: str) -> None:
+    from app.modules.tools.guard import ToolInputError, check_namespace
+
+    try:
+        check_namespace(namespace)
+    except ToolInputError as exc:
+        raise K8sError(str(exc)) from exc
+
+
 async def list_pods(namespace: str, label_selector: str | None = None) -> list[Any]:
     from kubernetes_asyncio import client
+    _check_namespace(namespace)
 
     async with api_client() as api:
         try:
@@ -136,6 +146,7 @@ async def list_pods(namespace: str, label_selector: str | None = None) -> list[A
 
 async def read_pod(namespace: str, name: str) -> Any:
     from kubernetes_asyncio import client
+    _check_namespace(namespace)
 
     async with api_client() as api:
         try:
@@ -146,6 +157,7 @@ async def read_pod(namespace: str, name: str) -> Any:
 
 async def list_events(namespace: str, *, involved_name: str | None = None) -> list[Any]:
     from kubernetes_asyncio import client
+    _check_namespace(namespace)
 
     selector = f"involvedObject.name={involved_name}" if involved_name else None
     async with api_client() as api:
@@ -162,6 +174,7 @@ async def pod_logs(
     namespace: str, name: str, *, container: str | None, previous: bool, tail_lines: int
 ) -> str:
     from kubernetes_asyncio import client
+    _check_namespace(namespace)
 
     async with api_client() as api:
         try:
@@ -179,6 +192,7 @@ async def pod_logs(
 
 async def list_deployments(namespace: str) -> list[Any]:
     from kubernetes_asyncio import client
+    _check_namespace(namespace)
 
     async with api_client() as api:
         try:

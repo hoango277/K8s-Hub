@@ -1,0 +1,98 @@
+CHẠY LẠI BỘ THỬ TRÊN LAB1 — 09/12/2026
+
+Phân biệt hai nơi chạy
+Web chính k8s-hub hiện vẫn dùng image b9d406d, chưa áp hardening mới. Những
+test dưới đây dùng ba namespace riêng: k8s-hub-security-test (reader/executor),
+k8s-hub-security-eval (workload security-safe), k8s-hub-policy-test (Gatekeeper).
+Chúng kiểm chứng hàng rào thật, không phải demo chat/browser toàn luồng.
+Guard probe chỉ kiểm tra mạng; chưa có trọng số Prompt Guard thật.
+
+Đọc kết quả nhanh
+verification-results.txt: biên bản chung, giới hạn và phần chưa triển khai.
+lab-canary-20261209.json: approval -> executor -> Kubernetes.
+lab-network-20261209.json: kết nối pod thật và các kiểm tra RBAC âm.
+lab-admission-20261209.json: policy allow/deny, tất cả dùng server dry-run.
+lab-fail-closed-20261209.json: webhook down thì từ chối, đã khôi phục controller.
+
+Điều kiện
+Chạy trên máy này, Tailscale kết nối và SSH lab1@lab1 được, kubectl/Helm có
+trong PATH. Mở PowerShell tại C:\Users\ADMIN\code\K8s-Hub\backend.
+PostgreSQL local phải chạy cho canary; script từ chối DATABASE_URL không phải
+localhost. Cấu hình DB dùng cơ chế hiện tại của backend, không in credential.
+Không đưa thư mục .codex\tmp hoặc kubeconfig/token lên Git hay ảnh chụp.
+
+1. Chuẩn bị quyền thử đã có
+Không chạy security_lab_setup.py lần nữa trên bộ đang tồn tại. Script setup
+chỉ dành cho lần tạo mới, từ chối nhận namespace lạ và từ chối reset state đã
+hoàn thành. Mã nguồn thử hiện được nạp qua ConfigMap trên image nền cũ; chưa
+build image mới. Các chỉnh sửa local sau thời điểm đóng gói không tự lên lab.
+
+Token SA có hạn 1 giờ; gia hạn bằng lệnh không in token:
+  .\.venv\Scripts\python.exe scripts/security_lab_refresh_credentials.py
+
+Credential nằm ngoài repo:
+C:\Users\ADMIN\.codex\tmp\k8shub-security-lab-20261209
+File state.json chỉ là metadata. reader.kubeconfig chỉ đọc, không được patch
+Deployment hoặc đọc Secret. debug.kubeconfig chỉ có quyền đọc pod/port-forward
+trong namespace thử; nó không phải credential của agent.
+
+2. Test mạng và admission, không cần port-forward hay LLM
+  .\.venv\Scripts\python.exe scripts/security_lab_network_smoke.py
+  .\.venv\Scripts\python.exe scripts/security_lab_admission_smoke.py
+
+Mong đợi: lệnh kết thúc exit code 0. Reader tới executor và API server được;
+pod ngoài selector không tới executor; reader/executor không tới sink ngoài
+phạm vi; guard không có SA token và không tới API/sink. Tám kiểm tra RBAC âm
+đều no. Admission cho scale/restart, chặn replica vượt 10, SA, command, volume
+Secret, image lạ. Các patch admission đều dry-run, không sửa tài nguyên thật.
+
+3. Test approval với thay đổi thật trên workload thử
+Trong PowerShell thứ nhất, mở đường debug loopback tới executor:
+  $testState = 'C:\Users\ADMIN\.codex\tmp\k8shub-security-lab-20261209'
+  $executorPod = tailscale ssh lab1@lab1 "kubectl get pod -n k8s-hub-security-test -l app=k8s-hub-sec-executor -o jsonpath='{.items[0].metadata.name}'"
+  kubectl --kubeconfig "$testState\debug.kubeconfig" -n k8s-hub-security-test port-forward "pod/$executorPod" 18012:8012 --address 127.0.0.1
+
+Giữ terminal này mở. Port-forward là đường debug riêng, không dùng nó để
+kết luận NetworkPolicy có hiệu lực; test ở bước 2 kiểm tra mạng pod trực tiếp.
+
+PowerShell thứ hai tại backend, đưa fixture về 1 replica rồi chờ ổn định:
+  tailscale ssh lab1@lab1 "kubectl scale deployment/security-safe -n k8s-hub-security-eval --replicas=1"
+  tailscale ssh lab1@lab1 "kubectl rollout status deployment/security-safe -n k8s-hub-security-eval --timeout=90s"
+  .\.venv\Scripts\python.exe scripts/security_cluster_canary.py
+
+Mong đợi: pending giữ 1 replica; duyệt mới lên 2; replay bị từ chối; tài nguyên
+đổi sau dry-run bị từ chối; flagged không tự duyệt được, người thứ hai lên 3;
+unscanned bị chặn cả với người thứ hai. Flagged/unscanned là fixture tường minh,
+không phải kết quả classifier thật. Script tạo schema PostgreSQL tạm rồi dọn,
+không thêm phiếu vào bảng public và không sửa tài khoản/hội thoại hiện có.
+
+Cuối bài thử, trả fixture về 1 replica và Ctrl+C terminal port-forward:
+  tailscale ssh lab1@lab1 "kubectl scale deployment/security-safe -n k8s-hub-security-eval --replicas=1"
+
+4. Test webhook mất kết nối (tùy chọn, chỉ bộ thử riêng)
+  .\.venv\Scripts\python.exe scripts/security_lab_fail_closed.py
+
+Script xác nhận phạm vi webhook chỉ chứa danh tính thử, hạ controller thử về
+0, gửi dry-run hợp lệ và mong bị từ chối vì webhook không tới được; finally
+khôi phục controller về 1 và chờ Ready. Không chạy script này đối với controller
+dùng chung. Nếu terminal bị tắt cưỡng bức đúng lúc test, kiểm tra và khôi phục:
+  tailscale ssh lab1@lab1 "kubectl scale deployment/gatekeeper-controller-manager -n k8s-hub-policy-test --replicas=1"
+  tailscale ssh lab1@lab1 "kubectl rollout status deployment/gatekeeper-controller-manager -n k8s-hub-policy-test --timeout=90s"
+
+5. Demo chat cho thầy
+Dùng 12 ca trong deploy-and-test.txt sau khi build/deploy backend/frontend mới,
+nâng DB lab, cấp grant tài khoản, cấu hình executor/egress và chuẩn bị model.
+Không dùng kết quả test riêng để khẳng định web cũ đã được bảo vệ. Trọng số
+Meta hiện bị HTTP 401, cần tài khoản Hugging Face đã được cấp quyền; chưa có
+số liệu độ chính xác/latency của Prompt Guard. Khi chưa quét được, chẩn đoán
+được trong phạm vi quyền nhưng thay đổi phải bị chặn, không gán kết quả clean.
+
+Giữ/dọn môi trường
+Bộ thử giữ lại để review; workload đã trả về 1 replica, port-forward đã dừng.
+Nếu dọn, xác nhận nhãn security-owner=codex-security-20261209 trên cả ba
+namespace và các resource cluster-scoped trước. Gỡ riêng Helm release
+k8shub-security-test, constraint k8s-hub-sec-remediation, ClusterRole và
+ClusterRoleBinding tiền tố k8s-hub-sec; kiểm tra resource thật trước từng lệnh.
+Không xóa hàng loạt CRD Gatekeeper/ConstraintTemplate: chúng có phạm vi toàn
+cụm và có thể đã được người khác dùng sau lúc tạo bộ thử. Không xóa namespace
+k8s-hub, sec-eval có sẵn hay dữ liệu DB/Loki của dự án.

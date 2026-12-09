@@ -170,6 +170,29 @@ async def request(
 ) -> tuple[int, dict[str, Any]]:
     """One REST call. Returns (status, JSON body) — errors are NOT raised, so
     callers can tell 404 (absent: create) from 403/422 (refused)."""
+    import re
+
+    from app.core.config import get_settings
+    from app.core.permissions import current_actor
+    from app.integrations.k8s.executor_gateway import forward
+    from app.modules.tools.guard import ToolInputError, check_cluster_access, check_namespace
+
+    if get_settings().SECURITY_HARDENED and re.match(r"^/api/v1/(?:namespaces/[^/]+/)?secrets(?:/|$)", path):
+        raise K8sError("Secret access is disabled by security policy.")
+
+    if current_actor() is not None:
+        parts = path.strip("/").split("/")
+        try:
+            if "namespaces" in parts and len(parts) > parts.index("namespaces") + 1:
+                check_namespace(parts[parts.index("namespaces") + 1])
+            elif (parts[:2] == ["api", "v1"] and len(parts) > 2) or (parts[:1] == ["apis"] and len(parts) > 3):
+                check_cluster_access()
+        except ToolInputError as exc:
+            raise K8sError(str(exc)) from exc
+    if method not in ("GET", "HEAD"):
+        forwarded = await forward(method, path, query=query, body=body, content_type=content_type)
+        if forwarded is not None:
+            return forwarded
     async with api_client() as api:
         try:
             resp = await api.call_api(
@@ -213,6 +236,10 @@ async def list_secret_metadata(
       3. annotations are dropped entirely — `kubectl apply` stores the whole
          object, values included, in last-applied-configuration.
     """
+    from app.core.config import get_settings
+
+    if get_settings().SECURITY_HARDENED:
+        raise K8sError("Secret access, including metadata listing, is disabled by security policy.")
     path = f"/api/v1/namespaces/{quote(namespace)}/secrets" if namespace else "/api/v1/secrets"
     query: list[tuple[str, Any]] = [("limit", limit)]
     if label_selector:
