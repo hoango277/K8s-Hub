@@ -64,6 +64,10 @@ tất cả các mục tiêu hoặc mọi cách diễn đạt của chúng.
 - Redaction chạy ở callable trước callback tool-end; có lớp che tại SSE,
   lưu lịch sử, output MCP và mask Langfuse. Đây vẫn là heuristic, không thể
   bảo đảm nhận diện mọi giá trị bí mật có tên tùy ý.
+- Answer/reasoning của model được giữ đến hết mỗi lần sinh, ghép và che rồi
+  mới gửi SSE/lưu collector. Không che riêng từng token vì secret có thể bị
+  tách qua chunk. Đoạn chưa hoàn tất khi lỗi/hủy bị bỏ; tool progress vẫn gửi
+  ngay. Đổi lại, người dùng chờ hết lần sinh mới thấy chữ của model.
 - UI chặn ảnh Markdown ngoài; phần trích dẫn cảnh báo là plain text. Link
   thông thường chỉ mở khi người dùng bấm; referrer bị tắt.
 - Plan được dry-run, lưu hash SHA-256, UID/resourceVersion và TTL. Trigger DB

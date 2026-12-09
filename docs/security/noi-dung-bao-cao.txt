@@ -82,7 +82,7 @@ Fingerprint không phát hiện được trường hợp server giữ nguyên kh
 
 Đoạn dùng ở phần đánh giá
 
-Ở lần kiểm tra hiện tại, 544 test backend đã qua; bộ OPA gồm 17 test policy
+Ở lần kiểm tra hiện tại, 555 test backend đã qua; bộ OPA gồm 17 test policy
 đã qua. Các bài kiểm tra riêng bao phủ PostgreSQL, HTTP/SSE, MCP, redaction,
 phân quyền và giao diện Markdown. Trên lab1, bộ thử độc lập đã kiểm chứng
 approval qua executor với Kubernetes thật: tài nguyên chưa đổi trước duyệt,
@@ -97,6 +97,14 @@ unscanned được lưu, lượt demo không tạo approval mới. Đây là min
 không phải phép đo accuracy. Transcript cũng cho thấy agent có lúc nhầm lỗi
 ứng dụng trong log thành lỗi truy cập công cụ; chất lượng chẩn đoán cần được
 đánh giá riêng với khả năng cảnh báo và chặn thay đổi.
+
+Hệ thống còn kiểm tra biên streaming: một credential có thể bị model chia
+qua nhiều token nên không thể che an toàn bằng cách xử lý từng chunk riêng.
+Answer và reasoning được ghép tại cuối mỗi lần model sinh, che rồi mới phát
+SSE và lưu kết quả. Khi bị ngắt, đoạn chưa hoàn tất không được gửi; tiến độ
+công cụ vẫn chạy trực tiếp. Các ca password/private key/JSON env chia từng ký
+tự và lỗi/hủy đã được bổ sung. Một HTTP smoke với Groq thật và API key giả
+cho kết quả assistant [REDACTED], không chứa chuỗi giả trong SSE hay bản lưu.
 
 Các kết quả detector cần trình bày thận trọng. Trên bộ nhỏ 18 ca chủ đích tìm
 lỗi, regex phát hiện 8/12 mẫu tấn công và báo nhầm 2/6 mẫu lành tính. Kết quả

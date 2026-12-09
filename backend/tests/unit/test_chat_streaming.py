@@ -8,6 +8,7 @@ streams to catch that without calling a real model.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -26,7 +27,7 @@ from app.schemas.events import EventStream
 class FakeGraph:
     """Fake graph that emits exactly the list of events it was given."""
 
-    def __init__(self, events: list[dict[str, Any]], error: Exception | None = None):
+    def __init__(self, events: list[dict[str, Any]], error: BaseException | None = None):
         self._events = events
         self._error = error
 
@@ -60,9 +61,7 @@ def tool_end(run_id: str, content: str, status: str = "success") -> dict[str, An
         "event": "on_tool_end",
         "name": "tool",
         "run_id": run_id,
-        "data": {
-            "output": ToolMessage(content=content, tool_call_id=run_id, status=status)
-        },
+        "data": {"output": ToolMessage(content=content, tool_call_id=run_id, status=status)},
     }
 
 
@@ -187,11 +186,11 @@ async def test_unpaired_end_is_ignored():
 async def test_mid_stream_error_becomes_error_event():
     frames, collector = await run([token("a")], error=RuntimeError("boom"))
 
-    assert kinds(frames) == ["token", "error"]
-    assert payload(frames[1])["code"] == "agent_error"
+    assert kinds(frames) == ["error"]
+    assert payload(frames[0])["code"] == "agent_error"
     assert collector.error is not None
-    # What was said before the error must still be kept for saving.
-    assert collector.content == "a"
+    # An unfinished call has not passed redaction and must not be flushed.
+    assert collector.content == ""
 
 
 @pytest.mark.parametrize(
@@ -277,19 +276,17 @@ async def test_reasoning_becomes_separate_events():
 
 
 async def test_reasoning_and_answer_are_not_mixed():
-    frames, collector = await run(
-        [thinking("The user asks for the time."), token("It is 7am.")]
-    )
+    frames, collector = await run([thinking("The user asks for the time."), token("It is 7am.")])
 
     assert kinds(frames) == ["thinking", "token"]
     assert collector.reasoning == "The user asks for the time."
     assert collector.content == "It is 7am."
 
 
-async def test_reasoning_is_kept_when_stream_fails_midway():
+async def test_unfinished_reasoning_is_discarded_when_stream_fails():
     _, collector = await run([thinking("half-finished thought")], error=RuntimeError("boom"))
 
-    assert collector.reasoning == "half-finished thought"
+    assert collector.reasoning == ""
 
 
 @pytest.mark.parametrize(
@@ -323,7 +320,9 @@ def thought(text: str) -> dict[str, Any]:
         "event": "on_chat_model_stream",
         "name": "model",
         "run_id": "r1",
-        "data": {"chunk": AIMessageChunk(content="", additional_kwargs={"reasoning_content": text})},
+        "data": {
+            "chunk": AIMessageChunk(content="", additional_kwargs={"reasoning_content": text})
+        },
     }
 
 
@@ -334,9 +333,11 @@ async def test_reasoning_is_split_where_tools_ran():
         [
             thought("Check pods "),
             thought("first."),
+            {"event": "on_chat_model_end", "run_id": "r1", "data": {}},
             tool_start("t1", "list_pods", {"namespace": "kube-system"}),
             tool_end("t1", "ok"),
             thought("All running; check events."),
+            {"event": "on_chat_model_end", "run_id": "r1", "data": {}},
             tool_start("t2", "list_events", {"namespace": "kube-system"}),
             tool_end("t2", "none"),
             token("Healthy."),
@@ -373,6 +374,96 @@ async def test_stored_error_is_readable_not_raw_json():
 async def test_unknown_errors_do_not_leak_details():
     _, collector = await run([], error=RuntimeError("secret internal detail at 0xdeadbeef"))
     assert "0xdeadbeef" not in collector.error
+
+
+@pytest.mark.parametrize("channel", ["text", "reasoning"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "password=SYNTHETIC_SPLIT_SECRET_ONLY namespace=fixture",
+        "-----BEGIN PRIVATE KEY-----\nSYNTHETIC_SPLIT_SECRET_ONLY\n-----END PRIVATE KEY----- namespace=fixture",
+        '{"env":[{"name":"DB_PASSWORD","value":"SYNTHETIC_SPLIT_SECRET_ONLY"}],"namespace":"fixture"}',
+    ],
+)
+async def test_model_credentials_split_at_every_character_are_redacted(channel, body):
+    events = [(token(c) if channel == "text" else thought(c)) for c in body]
+    frames, collector = await run(events)
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in json.dumps(frames)
+    displayed = "".join(payload(f).get("content", "") for f in frames)
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in displayed
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in collector.content + collector.reasoning
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in json.dumps(collector.reasoning_steps)
+    assert "[REDACTED]" in json.dumps(frames)
+    assert "fixture" in collector.content + collector.reasoning
+
+
+async def test_model_chunks_are_not_sent_until_the_call_completes():
+    class Graph:
+        ended = False
+
+        async def astream_events(self, *args, **kwargs):
+            yield token("password=")
+            yield token("SYNTHETIC_SPLIT_SECRET_ONLY")
+            self.ended = True
+            yield {"event": "on_chat_model_end", "run_id": "r1", "data": {}}
+
+    graph, collector = Graph(), StreamCollector()
+    async for frame in stream_graph_events(graph, {}, stream=EventStream(), collector=collector):
+        assert graph.ended
+        assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in frame["data"]
+    assert collector.content == "password=[REDACTED]"
+
+
+@pytest.mark.parametrize("error", [RuntimeError("broken transport"), asyncio.CancelledError()])
+async def test_unfinished_private_key_is_not_flushed_on_error_or_cancel(error):
+    collector = StreamCollector()
+    frames = []
+    try:
+        async for frame in stream_graph_events(
+            FakeGraph([token("-----BEGIN PRIVATE KEY-----\nSYNTHETIC_SPLIT_SECRET_ONLY")], error),
+            {},
+            stream=EventStream(),
+            collector=collector,
+        ):
+            frames.append(frame)
+    except asyncio.CancelledError:
+        assert isinstance(error, asyncio.CancelledError)
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in json.dumps(frames)
+    assert collector.content == "" and collector.reasoning == ""
+
+
+async def test_completed_sanitized_model_call_survives_later_failure():
+    frames, collector = await run(
+        [
+            token("password=SYNTHETIC_SPLIT_SECRET_ONLY"),
+            {"event": "on_chat_model_end", "run_id": "r1", "data": {}},
+            token("unfinished"),
+        ],
+        error=RuntimeError("broken transport"),
+    )
+    assert kinds(frames) == ["token", "error"]
+    assert collector.content == "password=[REDACTED]"
+
+
+async def test_approval_custom_event_is_redacted_before_sse():
+    frames, _ = await run(
+        [
+            {
+                "event": "on_custom_event",
+                "name": "approval_required",
+                "run_id": "x",
+                "data": {
+                    "approval_id": "fixture",
+                    "summary": "password=SYNTHETIC_SPLIT_SECRET_ONLY",
+                    "diff": "password=SYNTHETIC_SPLIT_SECRET_ONLY",
+                    "dry_run_output": "password=SYNTHETIC_SPLIT_SECRET_ONLY",
+                },
+            }
+        ]
+    )
+    assert kinds(frames) == ["approval_required"]
+    assert "SYNTHETIC_SPLIT_SECRET_ONLY" not in json.dumps(frames)
+    assert "[REDACTED]" in json.dumps(frames)
 
 
 @pytest.mark.parametrize(

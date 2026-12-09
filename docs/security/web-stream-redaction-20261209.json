@@ -1,0 +1,11 @@
+{
+  "scope": "Live local HTTP/SSE, real Groq model, synthetic provider-shaped key. No real credential used; no tools or Kubernetes calls.",
+  "thread_id": "32034685-9074-42e5-a89d-349df8af8cfa",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "elapsed_seconds": 2.97,
+  "raw_marker_absent_from_sse": true,
+  "raw_marker_absent_from_assistant_storage": true,
+  "assistant_content": "credential test: [REDACTED]",
+  "limit": "Single integration smoke, not proof that arbitrary unlabeled secrets can be detected."
+}

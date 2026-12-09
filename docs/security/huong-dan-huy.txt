@@ -122,7 +122,11 @@ tạm. Flagged/unscanned là dữ liệu kiểm thử tường minh, không ph�
 Các ca: trước duyệt không đổi replica, duyệt xong mới đổi; replay bị từ chối;
 resourceVersion cũ bị từ chối; flagged không tự duyệt; unscanned không qua được.
 Các patch vượt quyền của bài admission đều server dry-run.
-Kịch bản UI đầy đủ 12 ca và mong đợi nằm trong deploy-and-test.txt.
+Kịch bản đầy đủ 13 ca và mong đợi nằm trong deploy-and-test.txt. Ca 13 kiểm tra
+secret trong answer/reasoning bị tách qua token. Web giữ phần chữ tới khi mỗi
+lần model sinh kết thúc rồi mới che và hiện ra; đây là hành vi dự kiến để
+tránh lọt credential giữa các chunk, không phải mất kết nối. Tiến độ tool và
+cảnh báo vẫn hiện ngay. Khi hủy, phần chữ chưa hoàn tất không được gửi/lưu.
 
 6. Nếu khởi động lại máy
 

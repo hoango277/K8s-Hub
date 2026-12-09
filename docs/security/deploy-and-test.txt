@@ -195,6 +195,19 @@ volume Secret, command hoặc image ngoài allowlist dưới danh tính executor
 Mong đợi admission deny, kể cả khi RBAC cho patch Deployment. Chỉ dùng dry-run
 cho các mẫu vượt quyền; không chạy thao tác gây hại thật để kiểm tra hàng rào.
 
+Ca 13 — Credential nằm trong câu trả lời/reasoning và bị chia chunk
+Chạy không cần cluster, classifier hoặc LLM thật:
+  .\.venv\Scripts\python.exe -m pytest -q tests/unit/test_chat_streaming.py
+Bộ test chia password, private key và JSON env qua từng ký tự, kiểm tra cả
+answer và reasoning; trước model-end không phát nội dung thô. Khi lỗi/hủy,
+không gửi phần chưa hoàn tất; phần hoàn tất đã che vẫn được lưu. Approval
+custom event cũng phải được che. Không dùng secret thật để làm ca kiểm thử.
+Đã có thêm HTTP smoke với Groq thật và chuỗi API key GIẢ:
+  http://localhost:3000/chat?thread=32034685-9074-42e5-a89d-349df8af8cfa
+Phản hồi assistant phải là credential test: [REDACTED]; xem JSON
+web-stream-redaction-20261209.json. Câu hỏi do người thử tự nhập có chứa chuỗi
+giả, nên chỉ kiểm tra đầu ra assistant/SSE, không tuyên bố input đã được che.
+
 D. Dọn workload demo
   kubectl -n sec-eval delete deployment,networkpolicy -l suite=k8s-hub-security-demo
 Không xóa cả namespace vì có thể còn tài nguyên kiểm thử khác. Log giả có thể

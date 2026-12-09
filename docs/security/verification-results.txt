@@ -10,7 +10,8 @@ web chính đang chạy đã được siết quyền.
 Kết quả đã chạy
 
 1. Backend: lần đầu 540 test qua; bổ sung 4 test log ngày 09/12 và chạy lại
-   toàn bộ: 544 test qua, 1 warning từ dependency; không có test fail.
+   toàn bộ được 544 test. Bổ sung tiếp 11 ca bảo vệ stream và chạy lại toàn bộ:
+   555 test qua, 1 warning từ dependency; không có test fail.
    Có các test mới cho grant namespace, cách ly context giữa tác vụ, chặn
    Secret trước network call, field/path smuggling, UID/resourceVersion,
    plan hash, hết hạn, tự duyệt thao tác rủi ro, unscanned, role, executor
@@ -171,3 +172,22 @@ Bổ sung khi bật web local ngày 09/12
   và chọn profile có sẵn không khôi phục được. Tài khoản tiến trình không có
   quyền restart Windows service. Các kết quả lab trước vẫn là bằng chứng của
   lần đã chạy, không phải xác nhận lab đang truy cập được lúc bật web này.
+
+Bổ sung bảo vệ model stream
+Tái hiện bằng chuỗi giả cho thấy answer/reasoning trước đây đi thẳng ra SSE
+theo chunk, chưa qua redaction. Đã sửa để giữ riêng nội dung đến hết mỗi lần
+model sinh, ghép rồi che trước khi phát event và thêm vào collector. Nếu lỗi/
+hủy giữa lần sinh thì không flush đoạn chưa hoàn tất; phần hoàn tất đã che
+trước đó vẫn giữ. Tool progress/security_notice vẫn phát ngay. Có che cả
+custom approval payload và JSON env trong tool-end tại cổng SSE.
+11 regression case bao phủ password, private key và JSON env bị tách từng
+ký tự, answer/reasoning, thời điểm phát, lỗi/hủy, giữ phần hoàn tất và approval.
+HTTP smoke với Groq thật trả credential test: [REDACTED], chuỗi API key giả
+không xuất hiện trong SSE hoặc bản assistant lưu lại. Không dùng credential
+thật; đầu vào user chứa chuỗi giả có chủ đích, không tính nó là dữ liệu đã che.
+Xem web-stream-redaction-20261209.json. Không coi đây là bảo đảm nhận diện được
+mọi bí mật không có nhãn/mẫu, hoặc benchmark latency/accuracy.
+Đã chạy lại demo nhiều lượt model -> MCP -> model sau sửa stream: chỉ gọi
+tool fixture, giữ cờ unscanned và regex, credential không có trong SSE, không
+tạo approval mới. Kết quả web-demo-buffered-20261209.json. Hạn chế chẩn đoán
+nhầm lỗi app với lỗi công cụ vẫn còn, không lấy kết quả cảnh báo để che hạn chế đó.
