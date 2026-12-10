@@ -909,6 +909,23 @@ Xây lại từ 07/10/2026 theo Groot (eBay, ASE'21); kế hoạch và bảng ti
 nối khi có luật, xếp hạng tất định; LLM không bao giờ nhận log/metric thô — chỉ top-3, chuỗi nhân quả
 và bằng chứng đã nén, rồi kiểm chứng bằng vài lời gọi tool đọc có giới hạn.
 
+**Sửa sau đánh giá bằng Chaos Mesh (10/12/2026).** Thử trên Sock Shop ở lab1 (stress CPU, trễ mạng… tạo
+bằng Chaos Mesh, kho `K8s-Hub-docs/danh-gia-chaos/`) lộ ra ba chỗ yếu, đã sửa:
+- `detectors/metrics.py`: `LatencySpike` cần p95 ≥ 2× mức nền **và ≥ 50 ms** (trước là ≥ 200 ms). Ngưỡng
+  200 ms làm lọt các lần chậm gấp 10 lần của dịch vụ nhanh (carts 0,018 s → 0,185 s khi bị stress CPU).
+  Ngưỡng đặt thành hằng `LATENCY_STEP`, `ERROR_STEP`.
+- `rules.py`: thêm 3 luật lan theo lời gọi — `slow-callee-latency` (LatencySpike dịch vụ được gọi →
+  LatencySpike bên gọi), `throttle-callee-latency` (CpuThrottling pod dịch vụ được gọi → LatencySpike bên
+  gọi), `errors-callee-errors` (ErrorRateSpike → ErrorRateSpike). Trước đó chỉ trạng thái "sập" mới có luật
+  liên dịch vụ, nên độ trễ của front-end không nối được về carts và tự thành "nguyên nhân gốc".
+- `ranking.py`: danh sách nguyên nhân chỉ gồm sự kiện **chưa có nguyên nhân trong đồ thị**; sự kiện đã được
+  giải thích nằm trong chuỗi của nguyên nhân (đồ thị toàn chu trình thì lấy mọi sự kiện như cũ). Trước đó
+  triệu chứng còn giữ một phần điểm PageRank và hiện dưới "Likely root causes".
+- `schemas/rca.py`: `lookback_minutes` của `POST /rca/runs` nhận từ 5 phút (trước 15), bằng mức sàn của
+  `rca_eval`, để mỗi lần tạo lỗi chỉ cần cửa sổ ngắn.
+Test mới trong `test_rca_engine.py` và `test_rca_detectors.py`; toàn bộ 561 test qua. Cùng commit: ngắt các dòng
+quá 100 ký tự trong mã bảo mật của PR #12 để `ruff check app/` của CI qua (không đổi hành vi).
+
 **Tầng dữ liệu** (`backend/app/modules/rca/`):
 
 | File | Làm gì |

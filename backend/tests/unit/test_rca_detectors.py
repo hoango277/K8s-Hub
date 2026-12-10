@@ -409,6 +409,18 @@ def test_spike_needs_a_clear_jump_over_baseline():
     assert hit and hit[0] == 12 and hit[1] == 2.0
 
 
+def test_a_tenfold_latency_step_under_200ms_is_a_latency_spike():
+    """Sock Shop's carts under a Chaos Mesh CPU stress: p95 0.018 s -> 0.185 s. The old 200 ms
+    floor missed it; a step that stays under 50 ms is still ignored."""
+    from app.modules.rca.detectors.metrics import LATENCY_STEP, _step_up
+
+    slow = [(float(i), 0.018) for i in range(20)] + [(float(20 + i), 0.185) for i in range(8)]
+    hit = _step_up(slow, **LATENCY_STEP)
+    assert hit is not None and hit[1] == 0.018 and hit[2] == 0.185
+    tiny = [(float(i), 0.010) for i in range(20)] + [(float(20 + i), 0.030) for i in range(8)]
+    assert _step_up(tiny, **LATENCY_STEP) is None
+
+
 def test_new_templates_only_reports_errors_that_appeared_after_the_spike():
     old = [(float(i), f"ERROR cache miss for key {i}") for i in range(10)]
     new = [(100.0 + i, f"ERROR connection refused to db-{i}:5432") for i in range(5)]

@@ -136,6 +136,14 @@ def _leak(found: Found, pod, container: str, points: list[tuple[float, float]]) 
     )  # fmt: skip
 
 
+# What counts as a step up. Errors: the 5xx share reaches 5%. Latency: p95 at least doubles AND
+# reaches 50 ms (the change-point score must also be clear). The latency floor was 200 ms: it hid
+# tenfold slow-downs of fast services — Sock Shop's carts went from 0.018 s to 0.185 s under a
+# CPU stress (Chaos Mesh evaluation, 10/12/2026) and no LatencySpike was found.
+ERROR_STEP = {"min_absolute": 0.05}
+LATENCY_STEP = {"min_ratio": 2.0, "min_absolute": 0.05}
+
+
 def _step_up(points: list[tuple[float, float]], **kw: float) -> tuple[int, float, float] | None:
     """A sustained step up (change-point), else a short burst (spike)."""
     return change_point(points, **kw) or spike(points, **kw)
@@ -152,9 +160,8 @@ def _yesterday(series: list[dict]) -> dict[tuple[str, str], list[tuple[float, fl
 async def _requests(ctx: Context, found: Found) -> None:
     # (what, number format): "p95 latency 0.29s (baseline 0.02s)".
     for template, type_, kwargs, (what, fmt) in (
-        (_ERRORS, "ErrorRateSpike", {"min_absolute": 0.05}, ("5xx share", "{:.0%}")),
-        (_LATENCY, "LatencySpike", {"min_ratio": 2.0, "min_absolute": 0.2},
-         ("p95 latency", "{:.2f}s")),
+        (_ERRORS, "ErrorRateSpike", ERROR_STEP, ("5xx share", "{:.0%}")),
+        (_LATENCY, "LatencySpike", LATENCY_STEP, ("p95 latency", "{:.2f}s")),
     ):  # fmt: skip
         today = await _range(ctx, template)
         if not today:

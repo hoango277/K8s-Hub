@@ -31,8 +31,10 @@ class RcaRunCreate(BaseModel):
         default=None, description="Focus on one object; leave empty to diagnose the whole namespace"
     )
     target_name: str | None = Field(default=None, pattern=_DNS_NAME)
+    # 5 minutes is the floor rca_eval uses: a fault injected just before the diagnosis needs a
+    # short window, or the window also holds the previous experiment.
     lookback_minutes: int | None = Field(
-        default=None, ge=15, le=1440, description="How far back to look for causes"
+        default=None, ge=5, le=1440, description="How far back to look for causes"
     )
     with_report: bool = Field(
         default=True, description="Let the AI check the top hypotheses and write a report"

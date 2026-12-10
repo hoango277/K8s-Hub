@@ -265,6 +265,20 @@ RULES += [
          "Memory started growing after the rollout", max_lag=SLOW),
 ]  # fmt: skip
 
+# --- slowness and errors that travel along calls (Chaos Mesh evaluation, 10/12/2026) -------
+# A dependency that is slow or failing makes the workloads calling it slow or failing too.
+# Only "down" states had cross-service rules before: when Chaos Mesh throttled the CPU of
+# Sock Shop's carts, the front-end's latency could not be linked to it, the graph split in
+# two and the front-end's own symptom competed as a root cause.
+RULES += [
+    Rule("slow-callee-latency", "LatencySpike", "LatencySpike", "callee", 0.7,
+         "A service this workload calls became slower"),
+    Rule("throttle-callee-latency", "CpuThrottling", "LatencySpike", "callee+pods", 0.6,
+         "Pods of a service this workload calls are CPU-throttled"),
+    Rule("errors-callee-errors", "ErrorRateSpike", "ErrorRateSpike", "callee", 0.7,
+         "A service this workload calls returns errors"),
+]  # fmt: skip
+
 # --- failures that travel along dependencies ----------------------------------------
 # A caller fails when something it depends on is down: its pods crash on start
 # ("can't connect to the database"), log errors, fail readiness, or its
