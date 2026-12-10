@@ -273,6 +273,21 @@ def parse_json(text: str) -> dict[str, Any]:
 
 
 MAX_STEPS = 3
+REPORT_MAX_TOKENS = 8192
+
+
+def _log_unparsed(message: BaseMessage | None) -> None:
+    """Why an answer was not a JSON report: cut off ("length") or malformed. Not its text:
+    it quotes cluster data."""
+    meta = getattr(message, "response_metadata", None) or {}
+    text = message.content if message is not None else ""
+    logger.warning(
+        "RCA report answer not parseable: finish_reason=%s, %d chars",
+        meta.get("finish_reason") or meta.get("stop_reason"),
+        len(text) if isinstance(text, str) else len(str(text)),
+    )
+
+
 # Seen with gpt-oss on a teammate's cluster: "EVIDENCE:Rollout:Workload/dcim/x#1" — the
 # section name glued onto a real id. A format slip, not a made-up citation.
 _ID_PREFIX = re.compile(r"^\s*(?:evidence|id|fix)\s*[:=#]\s*", re.I)
@@ -544,7 +559,9 @@ async def _ask_model(
                 "incomplete; do not select a fix."
             )
 
-    llm = get_llm(provider=provider, model=model)
+    # A reasoning model (gpt-oss) spends part of max_tokens thinking: with the app's default
+    # the JSON could be cut off mid-object (Chaos Mesh s08 on lab1: "not a valid JSON report").
+    llm = get_llm(provider=provider, model=model, max_tokens=REPORT_MAX_TOKENS)
     chat = llm.bind_tools(tools) if tools else llm
     messages: list[BaseMessage] = [
         SystemMessage(
@@ -632,6 +649,7 @@ async def _ask_model(
 
         draft = _parse(answer)
         if draft is None:
+            _log_unparsed(answer)
             # One retry with the error spelled out; models often wrap JSON in prose.
             messages += [
                 answer,
@@ -640,8 +658,10 @@ async def _ask_model(
                     "Reply with the JSON object only."
                 ),
             ]
-            draft = _parse(await plain(messages))
+            retry = await plain(messages)
+            draft = _parse(retry)
         if draft is None:
+            _log_unparsed(retry)
             raise ValueError("the model did not return a valid JSON report")
 
     report, notes = validate(
