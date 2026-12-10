@@ -97,6 +97,10 @@ EVENT_TYPES: dict[str, EventType] = {
         EventType("ErrorRateSpike", "symptom", 0.3, "Request errors increased"),
         EventType("LatencySpike", "symptom", 0.3, "Request latency increased"),
         EventType("DownstreamErrors", "dependency", 0.6, "Errors in a called service"),
+        # --- service ranking (baro.py) ---
+        # Made AFTER the graph, for a service Multi-source BARO ranks high while no
+        # graph root explains it: never a node of the graph, so it needs no rule.
+        EventType("MetricAnomaly", "symptom", 0.3, "Metrics or logs far from normal (BARO)"),
     )
 }
 
@@ -106,7 +110,7 @@ class Evidence:
     """One short, quotable fact behind an event — what a person can check."""
 
     id: str
-    source: str  # k8s | events | prometheus | loki | tempo | approvals
+    source: str  # k8s | events | prometheus | loki | tempo | approvals | baro
     text: str
     at: datetime | None = None
 

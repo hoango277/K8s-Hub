@@ -42,6 +42,10 @@ dependencies = [
     "langchain-openai>=1.0,<2",
     "mcp>=2.2",
     "drain3>=0.9.11",
+    # RCA layer 1 (rca/baro.py): the published BARO / Multi-source BARO code. Pinned: an
+    # upgrade changes the ranking itself.
+    "fse-baro==0.2.2",
+    "RCAEval==1.12.3",
 
     # --- Kubernetes / observability sources ---
     "kubernetes-asyncio>=31.1.0",

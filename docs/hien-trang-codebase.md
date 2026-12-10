@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 06/12/2026 (lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 10/12/2026 (lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -23,7 +23,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | Chống prompt injection gián tiếp | **Chạy được** (02/10, mở rộng 08/10/2026): kết quả tool và bằng chứng RCA đánh dấu untrusted, phát hiện lệnh cài trong dữ liệu (Anh + Việt), đề xuất lưu câu hỏi gốc + cờ, thẻ duyệt cảnh báo; đo trên kind: bị chiếm quyền 1/18 → 0/18, cảnh báo người dùng 0/18 → 17/18; che mật khẩu/token trong spec và log trước khi gửi LLM (mục 3.11) |
 | Sandbox chạy lệnh/script | **Chạy thật** cả `local` và `kubernetes` (pod sandbox đã apply lên lab1 ngày 30/09/2026) |
 | Đọc trace ứng dụng trên cụm (Grafana Tempo) | **Chạy được đầu-cuối**: 3 công cụ cho trợ lý, đã thử với Tempo thật trên lab1 |
-| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 112 luật, PageRank + **học trọng số từ phản hồi**, AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
+| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 115 luật, PageRank + **học trọng số từ phản hồi**, **tầng xếp hạng dịch vụ Multi-source BARO** (FSE 2024 / WWW 2025, mã của tác giả; 10/12/2026, nhánh `rca-baro`, chưa chạy trên lab1), AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
 | Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Bản triển khai trên cụm (values lab1 ở repo GitOps) **chuyển sang Langfuse Cloud EU** (30/11/2026) cho nhẹ lab1. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
 | Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Chạy trên lab1** (người dùng cài 01–02/12/2026; kiểm qua SSH, chỉ đọc, ngày 06/12): Argo CD app `k8s-hub` và `k8s-hub-sandbox` Synced/Healthy, image `d4919eb` do Jenkins đẩy (commit `2e3f420` vào repo GitOps **`hoango277/K8s-Hub-Gitops`**), backend 1 replica `Recreate` (ClusterIP 8000), frontend NodePort **30800**. Trước đó đã kiểm cục bộ: 2 image build bằng Docker và kaniko, 460 test pass trong container Linux, Helm `lint` + kubeconform 37/37 (mục 5) |
@@ -31,7 +31,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | Đăng nhập, phân quyền (JWT, 3 vai trò) | **Chạy được đầu-cuối** (backend + frontend), đã kiểm qua HTTP thật |
 | Quản trị người dùng (trang `/users`) | **Chạy được**, đã kiểm bằng trình duyệt thật |
 
-Về khối lượng: backend có 144 file, ~21.400 dòng Python; **12 file chỉ chứa docstring kèm `TODO`**
+Về khối lượng: backend có 151 file, ~23.700 dòng Python; **12 file chỉ chứa docstring kèm `TODO`**
 (không tính `__init__.py`; đếm file ≤ 3 dòng có `TODO`) — chủ yếu hạ tầng chung và schema. Frontend có 6 component/hook/type ở dạng khung rỗng; mọi
 trang trên menu đều đã có tính năng (trang "sắp có" cuối cùng — Giám sát AI — đã gỡ 11/11/2026). Nghĩa là cấu
 trúc dự án đã được nghĩ xong và đóng cọc sẵn; phần thịt mới đắp vào một nhánh.
@@ -476,7 +476,8 @@ phải trả lời bằng những gì đã tìm được, thay vì lượt chat 
 
 ### 3.6 Kiểm thử
 
-25 file test đơn vị (460 test), không cần mạng và không cần CSDL. Mới 10/11/2026: `test_revert.py` (22 —
+30 file test đơn vị (573 test, 10/12/2026), không cần mạng và không cần CSDL. Mới 10/12/2026: `test_rca_baro.py`
+(12 — xem mục 3.12). Mới 10/11/2026: `test_revert.py` (22 —
 chụp trạng thái không bao giờ đọc Secret, kế hoạch ngược cho scale/set_image/apply/delete, các trường hợp
 không hoàn tác được, hoàn tác luôn chờ duyệt và chỉ một cái chờ một lúc), `test_rca_chat.py` (15 —
 `metadata.rca-events`, khớp skill theo chuỗi, `get_diagnosis` kể cả che secret và đánh dấu bằng chứng bị gắn
@@ -926,11 +927,41 @@ bằng Chaos Mesh, kho `K8s-Hub-docs/danh-gia-chaos/`) lộ ra ba chỗ yếu, �
 Test mới trong `test_rca_engine.py` và `test_rca_detectors.py`; toàn bộ 561 test qua. Cùng commit: ngắt các dòng
 quá 100 ký tự trong mã bảo mật của PR #12 để `ruff check app/` của CI qua (không đổi hành vi).
 
+**Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
+`docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
+toán đã công bố, chạy bằng mã của tác giả:
+1. **`baro.py` — Multi-source BARO.** Dựng bảng metrics 15 giây theo workload từ Prometheus (CPU, working set,
+   p90 độ trễ và 5xx/giây của Beyla; cột `<ns>/<workload>_cpu|_mem|_latency-90|_error`) và mọi dòng log của các
+   namespace trong phạm vi từ Loki (`loki.lines_between`, đọc theo trang 5000 dòng; đếm trước bằng
+   `count_over_time`, quá 150.000 dòng thì bỏ nguồn log kèm cảnh báo). Rồi gọi nguyên văn
+   `baro.anomaly_detection.bocpd` (gói `fse-baro` 0.2.2) tìm lúc bất thường bắt đầu, `RCAEval.convert.derive.log_series`
+   (Drain3, ô 15 giây) và `RCAEval.e2e.baro.mmbaro` (gói `RCAEval` 1.12.3, `dataset="re2-ss"`) xếp hạng từng chuỗi.
+   Lấy 5 dịch vụ đầu, mỗi dịch vụ kèm chuỗi xếp cao nhất của nó. Ba chỗ phải xử lý quanh mã tác giả (đã thử):
+   `mmbaro` lấy 1 dòng trong 15 nên bảng 15 giây được trải ra từng giây; `bocpd` luôn trả thêm chỉ số `n` ở cuối
+   (bỏ qua); mọi cột độ trễ/lỗi hằng thì `bocpd` lỗi (kiểm trước, coi là không có bất thường). Chạy trong thread,
+   song song với detector; chỉ khi chẩn đoán một namespace (`RCA_BARO_ENABLED`, mặc định bật, chỉ qua biến môi
+   trường); lỗi thì thành cảnh báo và đồ thị xếp hạng một mình.
+2. **`baro.combine` — ghép với đồ thị.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
+   đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành chuỗi ngắn nhất xuống dịch vụ,
+   BFS); dịch vụ đã được nguyên nhân trước giải thích thì bỏ qua; không nút gốc nào giải
+   thích thì tạo sự kiện `MetricAnomaly` (loại thứ 34) với bằng chứng nguồn `baro`. Chỗ trống trong top 3 dành cho
+   nút gốc còn lại (thay đổi Kubernetes không để lại dấu vết trong metrics). Kết quả BARO lưu ở `graph.baro`, đi
+   vào ngữ cảnh LLM thành mục SERVICE RANKING (chỉ tên và loại tín hiệu; template log là dữ liệu cụm nên chỉ nằm
+   trong bằng chứng được bọc untrusted).
+3. **Giao diện.** Trang chẩn đoán thêm mục gập "Which services moved most (Multi-source BARO)" và bước tiến
+   trình `baro` (chỉ hiện khi backend báo); dòng mô tả "Likely root causes" nói thứ tự theo BARO khi có.
+Phụ thuộc mới: `fse-baro==0.2.2`, `RCAEval==1.12.3` (ghim cứng), kéo theo numpy, pandas, scipy, scikit-learn,
+matplotlib; `requirements.lock` thêm 18 dòng. Test `test_rca_baro.py` (12): dịch vụ thay đổi nhiều nhất đứng đầu
+và điểm đổi đúng chỗ nhảy (±15 giây) trên dữ liệu tổng hợp chạy qua mã thật của tác giả; nhiễu/chuỗi hằng →
+không có bất thường; quá nhiều log → bỏ log kèm cảnh báo; Loki sập → vẫn xếp hạng bằng metrics; `combine` chọn
+chuỗi đi qua dịch vụ được xếp hạng, tạo `MetricAnomaly`, giữ template ngoài tóm tắt, dừng ở k; BARO lỗi không
+làm hỏng lượt chẩn đoán.
+
 **Tầng dữ liệu** (`backend/app/modules/rca/`):
 
 | File | Làm gì |
 |---|---|
-| `model.py` | `Entity`, `Event`, `Evidence` (≤ 300 ký tự), `CausalEdge`, `Hypothesis`; **33 loại sự kiện** (29 ban đầu + GitOpsSync, HelmRelease, SecretChange, MemoryLeak từ 08/10/2026) kèm trọng số "khả năng là gốc" (thay đổi ~1.0, triệu chứng chung chung 0.2–0.3) |
+| `model.py` | `Entity`, `Event`, `Evidence` (≤ 300 ký tự), `CausalEdge`, `Hypothesis`; **34 loại sự kiện** (29 ban đầu + GitOpsSync, HelmRelease, SecretChange, MemoryLeak từ 08/10/2026, MetricAnomaly của tầng BARO từ 10/12/2026) kèm trọng số "khả năng là gốc" (thay đổi ~1.0, triệu chứng chung chung 0.2–0.3) |
 | `snapshot.py` | Một lượt đọc API **cả cụm** cho cả lần chạy (từ 08/10/2026): 13 loại + node, metadata Secret, Application Argo CD, song song; lỗi giống nhau gộp thành một cảnh báo |
 | `topology.py` | Đồ thị phụ thuộc từ cấu trúc Kubernetes (owner, node, config/secret, PVC, service → pod/workload, ingress, HPA) + cạnh "gọi" (`callee`/`caller`) từ chú thích `k8s-hub.io/depends-on` hoặc trace. `ensure_pod` tìm workload của pod **đã bị xoá** qua tên |
 | `events_store.py` | Kubernetes events trong cửa sổ: API (≤ 1 giờ) + Loki `{job="kubernetes-events"}` (Alloy trên lab1 đã bật từ 07/10/2026, dạng logfmt có `msg="..."` trong ngoặc kép), khử trùng; giữ lần đầu và lần cuối của event gộp |
@@ -943,7 +974,7 @@ quá 100 ký tự trong mã bảo mật của PR #12 để `ruff check app/` c�
 | `detectors/traces.py` | Cạnh "gọi" thật từ span cha/con khác service; DownstreamErrors trên service bị gọi |
 
 **Lõi Groot:**
-- `rules.py` — **112 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
+- `rules.py` — **115 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; 3 lan theo lời gọi ngày 10/12/2026; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
   điều kiện, trọng số, câu "why"); sai tên loại/quan hệ thì lỗi ngay lúc import. Ví dụ: rollout đổi
   image → ImagePullError; MemoryNearLimit → CrashLoop khi exit 137; scale về 0 → Service mất endpoint →
   lỗi ở bên gọi.
@@ -1544,7 +1575,7 @@ Prometheus: thứ chuyển được (token, cost) thì Langfuse hiển thị t�
 
 ---
 
-*Báo cáo này đọc mã ở trạng thái nhánh `hoa` (PR #4 đã gộp vào `main`). Mọi nhận định về "chưa có" đều dựa trên nội dung file
+*Báo cáo này đọc mã ở trạng thái nhánh `rca-baro` (tách từ `main` 33573ed; chưa gộp). Mọi nhận định về "chưa có" đều dựa trên nội dung file
 tại thời điểm đọc, không dựa vào README hay kế hoạch.*
 
 *Giữ cho tài liệu này khớp với mã là quy tắc thường trực của dự án — xem `CLAUDE.md` và skill
