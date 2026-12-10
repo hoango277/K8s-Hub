@@ -217,7 +217,7 @@ def test_a_cause_that_was_over_before_the_effect_does_not_explain_it():
     assert not graph.edges
     still = Found()
     still.add("CpuThrottling", POD, at(0), "throttled")  # no end: still throttled
-    still.add("LatencySpike", API, at(5), "api slow")
+    still.add("LatencySpike", API, at(2), "api slow")  # and the slowdown began with it
     _, hyps, _ = analyse(still)
     assert hyps[0].event_id == f"CpuThrottling:{POD.key}"
 
@@ -235,6 +235,13 @@ def test_a_throttling_already_there_does_not_explain_a_later_slowdown():
     began.add("LatencySpike", API, at(1), "api slow")  # within SLACK of it
     _, hyps, _ = analyse(began)
     assert hyps[0].event_id == f"CpuThrottling:{POD.key}"
+    # s02 of 20261210-final4: the same JVM tail crossed the line one sample into the window
+    # (not chronic) and a network delay began 4 minutes later.
+    late = Found()
+    late.add("CpuThrottling", POD, at(0), "throttled")
+    late.add("LatencySpike", API, at(4), "api slow")
+    graph, hyps, _ = analyse(late)
+    assert hyps[0].event_id == f"LatencySpike:{API.key}" and not graph.edges
 
 
 def test_failed_calls_travel_up_the_call_chain():

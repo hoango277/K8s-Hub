@@ -108,11 +108,11 @@ def _image_action(cause: Event, _effect: Event) -> bool:
 
 
 def _began_with_it(cause: Event, effect: Event) -> bool:
-    """A state already there when the window opened (CPU throttled from its first sample)
-    did not change when the effect began minutes later, so it is not why it began: a
-    restarted JVM throttled for 20 minutes, and its throttling was named the cause of a
-    later packet loss's latency (Chaos Mesh s10 on lab1)."""
-    return not cause.attrs.get("chronic") or effect.start - cause.start <= SLACK
+    """Throttling that began minutes before the effect, and did not change when the effect
+    began, is not why it began: a restarted JVM throttled for 20 minutes, and its throttling
+    was named the cause of a later packet loss's latency (Chaos Mesh s10 on lab1), and of a
+    network delay's latency 4 minutes after it crossed the line (s02)."""
+    return effect.start - cause.start <= SLACK
 
 
 def _slow_enough(cause: Event, effect: Event) -> bool:
