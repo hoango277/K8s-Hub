@@ -401,6 +401,19 @@ def test_configmap_edit_and_executed_approval():
 # --- telemetry helpers ----------------------------------------------------------------
 
 
+def test_change_point_reports_when_the_level_changed():
+    """Chaos Mesh s02 on lab1: carts p95 0.02 s -> 2.4 s at the 12th of 24 samples was
+    reported at the 4th, where the medians already differed just as much."""
+    from app.modules.rca.detectors import change_point
+
+    step = [(float(i), 0.02) for i in range(11)] + [(float(i), 2.4) for i in range(11, 24)]
+    assert change_point(step, min_ratio=2.0, min_absolute=0.05) == (11, 0.02, 2.4)
+    noisy = [(float(i), 0.02 + 0.002 * (i % 3)) for i in range(14)]
+    noisy += [(float(i), 2.4 + 0.1 * (i % 2)) for i in range(14, 24)]
+    hit = change_point(noisy, min_ratio=2.0, min_absolute=0.05)
+    assert hit is not None and hit[0] == 14
+
+
 def test_ended_at_marks_a_state_that_is_over():
     from app.modules.rca.detectors import ended_at
 

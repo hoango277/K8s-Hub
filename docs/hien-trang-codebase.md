@@ -935,7 +935,11 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
 - `causality.edge_weight`: nguyên nhân đã kết thúc quá `SLACK` (3 phút) trước khi hậu quả bắt đầu thì không nối.
 - Cửa sổ `rate` của throttling 5 phút → 1 phút (với 5 phút, throttling còn "vọng" 5 phút sau khi stress dừng), của
   Beyla 2 phút → 1 phút (trong `detectors/metrics.py` và `baro.py`), vì Beyla nay được lấy mẫu mỗi 10 giây (mục 5).
-576 test qua.
+- `detectors/__init__.py` `change_point`: phép thử trung vị nói CÓ bước nhảy nhưng không nói Ở ĐÂU — mọi điểm cắt để
+  lại quá nửa điểm cao phía sau đều cùng điểm, và điểm đầu tiên thắng, nên `LatencySpike`/`ErrorRateSpike` bị đặt về
+  mẫu thứ 3–4 của cửa sổ (s02: độ trễ `carts` tăng lúc 11:55:30, báo 11:53:26). Nay vị trí là điểm cắt có tổng độ lệch
+  tuyệt đối so với trung vị hai bên nhỏ nhất; ngưỡng phát hiện giữ nguyên.
+577 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

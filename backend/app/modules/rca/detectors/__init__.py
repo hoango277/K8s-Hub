@@ -263,6 +263,19 @@ def change_point(
     score, k, mb, ma = best
     if score < min_score or ma < max(min_absolute, mb * min_ratio):
         return None
+    # The score says THAT the level stepped up, not where: any split that leaves a
+    # majority of high points after it has the same medians, and the first of them
+    # used to win — a carts delay that began at 11:55:30 was reported at 11:53:26,
+    # the window's 4th sample (Chaos Mesh s02 on lab1). The step is where both sides
+    # fit their own median best (least absolute deviation).
+    fits = []
+    for j in range(min_segment, n - min_segment + 1):
+        before, after = values[:j], values[j:]
+        b, a = statistics.median(before), statistics.median(after)
+        if a > b:
+            cost = sum(abs(v - b) for v in before) + sum(abs(v - a) for v in after)
+            fits.append((cost, j, b, a))
+    _, k, mb, ma = min(fits)  # not empty: the best split itself steps up
     return k, mb, ma
 
 
