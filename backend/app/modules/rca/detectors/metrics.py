@@ -116,6 +116,8 @@ async def _resources(ctx: Context, found: Found) -> None:
                                f"{line:.0%} at {hhmm(at)}, peak {peak:.0%}", at)],
                     # Over before the window ends? Then it can't explain what starts later.
                     end=ended_at(points, line), container=container, peak=round(peak, 3),
+                    # Already over the line at the window's first sample: a standing state.
+                    chronic=i == 0,
                 )  # fmt: skip
             elif type_ == "MemoryNearLimit":
                 _leak(found, pod, container, points)

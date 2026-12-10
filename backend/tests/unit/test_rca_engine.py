@@ -222,6 +222,31 @@ def test_a_cause_that_was_over_before_the_effect_does_not_explain_it():
     assert hyps[0].event_id == f"CpuThrottling:{POD.key}"
 
 
+def test_a_throttling_already_there_does_not_explain_a_later_slowdown():
+    """Chaos Mesh s10 on lab1: carts' JVM, restarted by the case before, was throttled from
+    the window's first sample; a packet loss on orders began 4 minutes later."""
+    f = Found()
+    f.add("CpuThrottling", POD, at(0), "throttled", chronic=True)
+    f.add("LatencySpike", API, at(4), "api slow")
+    graph, hyps, _ = analyse(f)
+    assert hyps[0].event_id == f"LatencySpike:{API.key}" and not graph.edges
+    began = Found()
+    began.add("CpuThrottling", POD, at(0), "throttled", chronic=True)
+    began.add("LatencySpike", API, at(1), "api slow")  # within SLACK of it
+    _, hyps, _ = analyse(began)
+    assert hyps[0].event_id == f"CpuThrottling:{POD.key}"
+
+
+def test_failed_calls_travel_up_the_call_chain():
+    """s10: front-end -> orders failed, so load-generator -> front-end failed."""
+    f = Found()
+    f.add("ErrorRateSpike", API, at(0), "api answers 5xx")
+    f.add("DownstreamErrors", WEB, at(0.5), "calls to web failed")
+    graph, hyps, _ = analyse(f)
+    assert hyps[0].event_id == f"ErrorRateSpike:{API.key}"
+    assert any(e.rule == "errors-callee-downstream" for e in graph.edges)
+
+
 def test_root_causes_leave_out_events_the_graph_explains():
     """The latency a throttle caused belongs to the throttle's chain, not to the list."""
     f = Found()

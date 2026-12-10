@@ -107,6 +107,14 @@ def _image_action(cause: Event, _effect: Event) -> bool:
     return cause.attrs.get("action") in ("set_image", "apply")
 
 
+def _began_with_it(cause: Event, effect: Event) -> bool:
+    """A state already there when the window opened (CPU throttled from its first sample)
+    did not change when the effect began minutes later, so it is not why it began: a
+    restarted JVM throttled for 20 minutes, and its throttling was named the cause of a
+    later packet loss's latency (Chaos Mesh s10 on lab1)."""
+    return not cause.attrs.get("chronic") or effect.start - cause.start <= SLACK
+
+
 def _slow_enough(cause: Event, effect: Event) -> bool:
     """A caller waits at most as long as its callee slowed down: a callee 0.06 s slower
     can't explain a caller 2.4 s slower (Chaos Mesh s04 on lab1: a delay on orders made
@@ -181,9 +189,9 @@ RULES: list[Rule] = [
     Rule("memory-restart", "MemoryNearLimit", "RestartSpike", "same", 0.85,
          "Memory reached the limit and the container was killed (exit 137)", when=_killed),
     Rule("throttle-latency", "CpuThrottling", "LatencySpike", "pods", 0.6,
-         "Pods of this workload are CPU-throttled"),
+         "Pods of this workload are CPU-throttled", when=_began_with_it),
     Rule("throttle-probe", "CpuThrottling", "ProbeFailed", "same", 0.5,
-         "A throttled container answers its probe too slowly"),
+         "A throttled container answers its probe too slowly", when=_began_with_it),
     Rule("node-pressure-evicted", "NodePressure", "Evicted", "node", 0.9,
          "The node was under pressure and evicted the pod"),
     Rule("node-notready-pod", "NodeNotReady", "PodNotReady", "node", 0.9,
@@ -287,9 +295,16 @@ RULES += [
     Rule("slow-callee-latency", "LatencySpike", "LatencySpike", "callee", 0.7,
          "A service this workload calls became slower", when=_slow_enough),
     Rule("throttle-callee-latency", "CpuThrottling", "LatencySpike", "callee+pods", 0.6,
-         "Pods of a service this workload calls are CPU-throttled"),
+         "Pods of a service this workload calls are CPU-throttled", when=_began_with_it),
     Rule("errors-callee-errors", "ErrorRateSpike", "ErrorRateSpike", "callee", 0.7,
          "A service this workload calls returns errors"),
+    # DownstreamErrors(X) = calls TO X failed, X's errors as its callers see them: what
+    # makes X return errors makes them fail (Chaos Mesh s10: front-end -> orders failed,
+    # so load-generator -> front-end failed, and the two stood apart).
+    Rule("errors-callee-downstream", "ErrorRateSpike", "DownstreamErrors", "callee", 0.7,
+         "A service this workload calls returns errors"),
+    Rule("downstream-callee-downstream", "DownstreamErrors", "DownstreamErrors", "callee", 0.7,
+         "Calls to a service this workload calls fail"),
 ]  # fmt: skip
 
 # --- failures that travel along dependencies ----------------------------------------
