@@ -175,6 +175,23 @@ def test_a_ranked_caller_takes_the_chain_through_it():
     assert not any(h.event_id.startswith("MetricAnomaly") for h in out)
 
 
+def test_a_root_with_kubernetes_evidence_beats_services_only_baro_saw():
+    """Chaos Mesh s01 on lab1: BARO ranked the memory of idle services above the slow
+    ones; the throttle that explains the slow ones must still be the first cause."""
+    f = Found()
+    f.add("CpuThrottling", POD, at(0), "throttled")
+    f.add("LatencySpike", API, at(0.5), "api slow")
+    f.add("LatencySpike", WEB, at(0.5), "web slow")
+    graph, candidates = _graph(f)
+    out = baro.combine(_ranked("db", "cache", "queue", "web"), candidates, graph, cluster(), f, 3)
+    assert out[0].event_id == f"CpuThrottling:{POD.key}"
+    rest = [graph.events[h.event_id] for h in out[1:]]
+    assert [(e.type, e.entity.name) for e in rest] == [
+        ("MetricAnomaly", "db"),
+        ("MetricAnomaly", "cache"),
+    ]
+
+
 def test_a_service_no_root_explains_becomes_a_metric_anomaly():
     f = Found()
     f.add("ImagePullError", POD, at(0), "bad image", severity="critical")

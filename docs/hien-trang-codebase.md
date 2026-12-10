@@ -944,7 +944,9 @@ toán đã công bố, chạy bằng mã của tác giả:
 2. **`baro.combine` — ghép với đồ thị.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
    đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành chuỗi ngắn nhất xuống dịch vụ,
    BFS); dịch vụ đã được nguyên nhân trước giải thích thì bỏ qua; không nút gốc nào giải
-   thích thì tạo sự kiện `MetricAnomaly` (loại thứ 34) với bằng chứng nguồn `baro`. Chỗ trống trong top 3 dành cho
+   thích thì tạo sự kiện `MetricAnomaly` (loại thứ 34) với bằng chứng nguồn `baro`, **xếp sau các nút gốc đã giải thích
+   được dịch vụ** (sửa sau kịch bản s01 trên lab1: bộ nhớ gần như hằng của ba dịch vụ rảnh được BARO xếp trên `carts` và
+   đã đẩy `CpuThrottling(carts)` ra khỏi top 3). Chỗ trống trong top 3 dành cho
    nút gốc còn lại (thay đổi Kubernetes không để lại dấu vết trong metrics). Kết quả BARO lưu ở `graph.baro`, đi
    vào ngữ cảnh LLM thành mục SERVICE RANKING (chỉ tên và loại tín hiệu; template log là dữ liệu cụm nên chỉ nằm
    trong bằng chứng được bọc untrusted).
