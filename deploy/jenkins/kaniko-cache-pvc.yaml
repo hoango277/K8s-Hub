@@ -1,0 +1,22 @@
+# Base-image cache of kaniko for the Jenkins agent pods (Jenkinsfile: init container
+# kaniko-warmer fills it, the kaniko executors read it with --cache-dir=/cache).
+#
+# Jenkins on lab1 is a Helm release, not managed by Argo CD: apply this once, BEFORE merging a
+# Jenkinsfile that mounts it — an agent pod whose claim does not exist stays Pending.
+#
+#   kubectl apply -f deploy/jenkins/kaniko-cache-pvc.yaml
+#
+# Layer caching stays in the registry (--cache-repo); this volume only saves pulling the base
+# images (python:3.14-slim, node:22-alpine) from Docker Hub on every build.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kaniko-cache
+  namespace: jenkins
+spec:
+  # lab1 has a single node, so every agent pod mounting it lands on the same node.
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

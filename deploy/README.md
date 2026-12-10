@@ -38,6 +38,11 @@ for coding inside lab1), `rca-lab/` (namespace and fast alerts for evaluating RC
 3. New item → *Multibranch Pipeline* → GitHub source `hoango277/K8s-Hub`, script path
    `Jenkinsfile`. Add a GitHub webhook to `http://<jenkins>/github-webhook/` if GitHub can reach
    Jenkins; otherwise use *Scan Multibranch Pipeline Triggers* with a periodic interval.
+4. Base-image cache: `kubectl apply -f deploy/jenkins/kaniko-cache-pvc.yaml` (PVC `kaniko-cache`
+   in namespace `jenkins`). The build pod mounts it at `/cache`; an init container
+   (`kaniko-warmer`) pulls `python:3.14-slim` and `node:22-alpine` into it once, and later builds
+   read the base layers from disk instead of Docker Hub. The pod stays `Pending` without the PVC,
+   so apply it before the Jenkinsfile change reaches `main`.
 
 Only `main` builds and pushes images and bumps the tag; other branches and pull requests run the
 tests only. Builds of one branch never overlap (`disableConcurrentBuilds`), so an older build
