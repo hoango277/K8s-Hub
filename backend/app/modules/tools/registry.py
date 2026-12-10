@@ -92,7 +92,10 @@ class ToolRegistry:
                 return "Free-form tools are disabled by security policy."
         if settings.SECURITY_HARDENED and spec.source.startswith("mcp:"):
             if actor is not None and actor.role != "admin":
-                return "External MCP tools are restricted to administrators until user scope is enforced by that server."
+                return (
+                    "External MCP tools are restricted to administrators until user scope "
+                    "is enforced by that server."
+                )
         return spec.unavailable()
 
     def chat_tools(self) -> list[Any]:

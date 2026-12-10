@@ -65,5 +65,5 @@ async def assess(text: str) -> dict[str, Any]:
         while len(_cache) > 512:
             _cache.popitem(last=False)
         return out
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, asyncio.TimeoutError):
+    except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
         return {**base, "status": "unscanned", "reason": "classifier_unavailable_or_incomplete"}

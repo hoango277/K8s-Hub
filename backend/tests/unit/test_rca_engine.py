@@ -183,6 +183,39 @@ def test_scale_to_zero_through_approval_explains_caller_errors():
     assert scale.params == {"kind": "deployment", "namespace": NS, "name": "api", "replicas": 2}
 
 
+def test_a_throttled_dependency_explains_the_callers_latency():
+    """web calls api; api's pod is CPU-throttled: api gets slow, then web does (Sock Shop's
+    carts and front-end under a Chaos Mesh CPU stress)."""
+    f = Found()
+    f.add("CpuThrottling", POD, at(0), "api: CPU periods throttled reached 100%")
+    f.add("LatencySpike", API, at(0.5), "api: p95 latency 0.19s (baseline 0.02s)")
+    f.add("LatencySpike", WEB, at(0.5), "web: p95 latency 0.19s (baseline 0.05s)")
+    graph, hyps, _ = analyse(f, target=WEB)
+    assert [h.event_id for h in hyps] == [f"CpuThrottling:{POD.key}"]
+    assert hyps[0].chain[-1] == f"LatencySpike:{WEB.key}"
+    rules = {e.rule for e in graph.edges}
+    assert {"throttle-latency", "slow-callee-latency", "throttle-callee-latency"} <= rules
+
+
+def test_errors_of_a_dependency_explain_the_callers_errors():
+    f = Found()
+    f.add("ErrorRateSpike", API, at(0), "api: 30% of requests failing")
+    f.add("ErrorRateSpike", WEB, at(0.5), "web: 20% of requests failing")
+    graph, hyps, _ = analyse(f, target=WEB)
+    assert hyps[0].event_id == f"ErrorRateSpike:{API.key}"
+    assert any(e.rule == "errors-callee-errors" for e in graph.edges)
+
+
+def test_root_causes_leave_out_events_the_graph_explains():
+    """The latency a throttle caused belongs to the throttle's chain, not to the list."""
+    f = Found()
+    f.add("CpuThrottling", POD, at(0), "throttled")
+    f.add("LatencySpike", API, at(0.5), "slow")
+    graph, hyps, _ = analyse(f)
+    assert top_types(graph, hyps) == ["CpuThrottling"]
+    assert hyps[0].chain == [f"CpuThrottling:{POD.key}", f"LatencySpike:{API.key}"]
+
+
 def test_target_without_symptoms_falls_back_to_namespace():
     f = Found()
     f.add("CrashLoop", POD, at(0), "crash")

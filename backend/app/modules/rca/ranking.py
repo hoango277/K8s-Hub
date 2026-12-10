@@ -13,6 +13,11 @@ publish. This is K8s-Hub's OWN design, built the same way:
          × ROOT_BONUS when nothing in the graph explains the event further.
 3. Ties go to the EARLIER event: of two equally likely causes, the one that
    came first is more likely to have started the chain.
+4. Only events the graph does NOT explain further are offered as root causes.
+   An event with a cause in the graph (the latency a CPU throttle produced) is
+   part of that cause's chain, not a candidate of its own: listing it showed a
+   symptom under "likely root causes" (Chaos Mesh evaluation, 10/12/2026). A
+   graph where every event has a cause (a cycle) falls back to all events.
 
 Each hypothesis carries its causal chain — the heaviest path from it down to a
 symptom — so the UI and the LLM can show WHY it ranks there.
@@ -96,8 +101,9 @@ def rank(graph: CausalGraph, k: int = TOP_K, weights: Weights = NEUTRAL) -> list
     # Highest score first; among (near-)equal scores, the earlier event.
     scored.sort(key=lambda x: (-round(x[0], 6), x[1]))
     total = sum(s for s, _, _ in scored) or 1.0
+    roots = [s for s in scored if s[2] not in has_cause] or scored
     out = []
-    for i, (score, _, event_id) in enumerate(scored[:k], start=1):
+    for i, (score, _, event_id) in enumerate(roots[:k], start=1):
         chain, rules = _chain(graph, event_id)
         out.append(Hypothesis(i, event_id, round(score / total, 4), chain, rules))
     return out

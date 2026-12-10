@@ -118,7 +118,12 @@ def redact_object(obj: Any, *, _reference: bool = False) -> Any:
         name = obj.get("name")
         out: dict[str, Any] = {}
         for key, value in obj.items():
-            if isinstance(value, str) and is_sensitive_name(str(key)) and key not in {"secretName"} and not (_reference and key == "key"):
+            if (
+                isinstance(value, str)
+                and is_sensitive_name(str(key))
+                and key not in {"secretName"}
+                and not (_reference and key == "key")
+            ):
                 out[key] = PLACEHOLDER
             elif key == "value" and isinstance(name, str) and is_sensitive_name(name):
                 out[key] = PLACEHOLDER
@@ -128,7 +133,9 @@ def redact_object(obj: Any, *, _reference: bool = False) -> Any:
                     for k, v in value.items()
                 }
             else:
-                out[key] = redact_object(value, _reference=key in {"secretKeyRef", "configMapKeyRef"})
+                out[key] = redact_object(
+                    value, _reference=key in {"secretKeyRef", "configMapKeyRef"}
+                )
         return out
     if isinstance(obj, list):
         return [redact_object(v) for v in obj]

@@ -116,7 +116,10 @@ async def _execute_mcp(call: dict) -> tuple[bool, str]:
             if (current is None or not current.enabled or not current.requires_approval
                 or current.server_id != call["server_id"] or current.server_url != call["url"]
                 or not call.get("fingerprint") or current.fingerprint != call["fingerprint"]):
-                return False, "MCP policy or definition changed after proposal; create a new proposal."
+                return (
+                    False,
+                    "MCP policy or definition changed after proposal; create a new proposal.",
+                )
         token = await tool_service.server_token(call["server_id"])
         if get_settings().SECURITY_HARDENED:
             await mcp_client.verify_pin(call["url"], call["tool"], call["fingerprint"], token)

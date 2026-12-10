@@ -105,7 +105,9 @@ def build_spec(rec: McpToolRecord) -> ToolSpec:
 
         try:
             token = await tool_service.server_token(current.server_id)
-            await mcp_client.verify_pin(current.server_url, current.tool, current.fingerprint, token)
+            await mcp_client.verify_pin(
+                current.server_url, current.tool, current.fingerprint, token
+            )
             return await mcp_client.call_tool(current.server_url, current.tool, kwargs, token)
         except (mcp_client.McpError, LookupError) as exc:
             return str(exc)
