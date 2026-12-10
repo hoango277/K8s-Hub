@@ -311,9 +311,11 @@ def combine(
        explains a service when one of its events lies below the root (BARO may rank the
        front-end while CpuThrottling(carts) → … → LatencySpike(front-end) is the cause);
        a root adds nothing when the services it explains are already explained;
-    2. a MetricAnomaly event for each service BARO ranked that no root explains, in
-       BARO's order;
-    3. the other roots: Kubernetes causes that leave no trace in metrics.
+    2. the other roots: Kubernetes evidence BARO cannot see. A pod that is down has
+       no series left to rank (Chaos Mesh s07 on lab1: catalogue's pod failed, BARO's
+       top 5 was noise, and three MetricAnomaly pushed CrashLoop(catalogue) out);
+    3. a MetricAnomaly event for each service BARO ranked that no root explains, in
+       BARO's order: what only the statistics saw.
 
     BARO says WHICH services moved; which cause comes first is the graph's call
     (PageRank, then the earlier event). On lab1 BARO's own first place was often a
@@ -344,9 +346,9 @@ def combine(
     unexplained = [
         s for s, key in zip(ranking.services, keys, strict=True) if key not in explainable
     ]
-    out += [_anomaly(s, ranking.anomaly_at, graph, found) for s in unexplained[: k - len(out)]]
     used = {h.event_id for h in out}
     out += [h for h in candidates if h.event_id not in used][: k - len(out)]
+    out += [_anomaly(s, ranking.anomaly_at, graph, found) for s in unexplained[: k - len(out)]]
     return [replace(h, rank=i) for i, h in enumerate(out, start=1)]
 
 

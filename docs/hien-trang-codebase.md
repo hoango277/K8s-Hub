@@ -961,6 +961,8 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   ghi log `finish_reason` khi câu trả lời không phải JSON (s08: `gpt-oss-120b` trả JSON hỏng hai lần).
 - Công cụ `get_pod_logs`: `previous=True` cho container chưa từng khởi động lại → API trả 400; nay trả log hiện tại kèm
   ghi chú, không mất một lượt gọi của báo cáo RCA (s04 lượt cuối).
+- `baro.combine`: `MetricAnomaly` xếp SAU mọi nút gốc của đồ thị. s07 (pod `catalogue` chết): pod chết không còn chuỗi
+  metric nên top 5 của BARO là nhiễu, và ba `MetricAnomaly` đẩy `CrashLoop(catalogue)` ra khỏi top 3.
 586 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch

@@ -239,11 +239,12 @@ def test_a_service_no_root_explains_becomes_a_metric_anomaly():
     f.add("ImagePullError", POD, at(0), "bad image", severity="critical")
     graph, candidates = _graph(f)
     out = baro.combine(_ranked("web"), candidates, graph, cluster(), f, 3)
-    assert out[0].event_id == f"MetricAnomaly:{WEB.key}"
-    ev = graph.events[out[0].event_id]
+    # The Kubernetes cause BARO cannot see comes first (Chaos Mesh s07: a failed pod
+    # leaves no series to rank), then what only the statistics saw.
+    assert out[0].event_id == candidates[0].event_id
+    assert out[1].event_id == f"MetricAnomaly:{WEB.key}"
+    ev = graph.events[out[1].event_id]
     assert ev.evidence[0].source == "baro" and "BARO rank 1" in ev.evidence[0].text
-    # The Kubernetes cause BARO cannot see (no metric moved) keeps a place.
-    assert [h.event_id for h in out[1:]] == [candidates[0].event_id]
     assert [h.rank for h in out] == [1, 2]
 
 

@@ -63,7 +63,8 @@ phải công thức tự đặt.
   nhất của nó (ví dụ `carts_cpu`), **xếp sau mọi nút gốc đã giải thích được dịch vụ của BARO**. Template log (dữ liệu của
   cụm) chỉ đi vào bằng chứng, nơi báo cáo bọc là dữ liệu không tin cậy; không bao giờ vào tóm tắt sự kiện hay mục
   SERVICE RANKING của ngữ cảnh LLM.
-- Còn chỗ trong top 3 thì thêm các nút gốc đồ thị chưa dùng: thay đổi và trạng thái Kubernetes không để lại dấu vết
+- (Sửa sau s07 lượt cuối: `MetricAnomaly` nay xếp SAU mọi nút gốc của đồ thị — pod chết không còn chuỗi metric, top 5
+  của BARO toàn nhiễu.) Còn chỗ trong top 3 thì thêm các nút gốc đồ thị chưa dùng: thay đổi và trạng thái Kubernetes không để lại dấu vết
   trong metrics (image sai khi Pod cũ vẫn chạy, scale về 0 trong namespace không có tải).
 - Vì sao `MetricAnomaly` xếp sau (sửa 10/12/2026 sau kịch bản s01 trên lab1, stress CPU `carts`): BARO xếp bộ nhớ của
   `orders-db`, `user`, `payment` (dịch vụ rảnh, chuỗi gần như hằng nên IQR rất nhỏ) trên `front-end` và `carts`; bản đầu
