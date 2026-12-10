@@ -944,6 +944,9 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   thêm của bên được gọi ≥ ½ của bên gọi (`rules._slow_enough`; thiếu `value`/`baseline` thì cho qua), và `baro.combine`
   để BARO chọn TẬP dịch vụ còn THỨ TỰ các nút gốc theo đồ thị (PageRank, rồi sự kiện sớm hơn); `MetricAnomaly` vẫn theo
   thứ tự BARO.
+- Công cụ `pod_metrics` (chat và báo cáo RCA, `tools/builtin/metrics.py`): CPU và throttling tính trên `rate[1m]` thay vì
+  `[5m]`. Ở s03 (stress CPU `orders`, mới 3 phút), công cụ báo 335m/500m trong khi container bị throttle 100%, và báo cáo
+  AI nghi ngờ chính bằng chứng throttling đúng.
 579 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch

@@ -28,15 +28,18 @@ Metric = Literal["cpu", "memory", "restarts", "throttling"]
 
 _SEL = 'namespace="{ns}", pod=~"^{pod}.*", container!="", container!="POD"'
 _BY = "sum by (pod, container)"
+# Rates over 1 minute (cAdvisor is scraped every 10 s on lab1). Over 5 minutes, a CPU
+# stress that began 3 minutes earlier showed as 335m of a 500m limit while the container
+# was throttled 100%, and the RCA report doubted the throttling (Chaos Mesh s03).
 QUERIES: dict[str, str] = {
-    "cpu": f"{_BY} (rate(container_cpu_usage_seconds_total{{{_SEL}}}[5m]))",
+    "cpu": f"{_BY} (rate(container_cpu_usage_seconds_total{{{_SEL}}}[1m]))",
     "memory": f"{_BY} (container_memory_working_set_bytes{{{_SEL}}})",
     "restarts": (
         f'{_BY} (kube_pod_container_status_restarts_total{{namespace="{{ns}}", pod=~"^{{pod}}.*"}})'
     ),
     "throttling": (
-        f"{_BY} (rate(container_cpu_cfs_throttled_periods_total{{{_SEL}}}[5m]))"
-        f" / {_BY} (rate(container_cpu_cfs_periods_total{{{_SEL}}}[5m]))"
+        f"{_BY} (rate(container_cpu_cfs_throttled_periods_total{{{_SEL}}}[1m]))"
+        f" / {_BY} (rate(container_cpu_cfs_periods_total{{{_SEL}}}[1m]))"
     ),
 }
 LIMITS = (
