@@ -423,6 +423,19 @@ def test_ended_at_marks_a_state_that_is_over():
     assert ended_at([(0.0, 0.1)], 0.25) is None
 
 
+def test_last_onset_times_the_stretch_going_on_now():
+    """Chaos Mesh s01 (20261210-final4): the tail of the case before over the line at the first
+    sample, a quiet gap, then the CPU stress; short dips don't split a stretch."""
+    from app.modules.rca.detectors import last_onset
+
+    two = [(float(i), 1.0) for i in range(3)] + [(float(i), 0.1) for i in range(3, 15)]
+    two += [(float(i), 1.0) for i in range(15, 24)]
+    assert last_onset(two, 0.25) == 15
+    dips = [(float(i), 1.0 if i % 3 else 0.1) for i in range(24)]
+    assert last_onset(dips, 0.25) == 1
+    assert last_onset([(0.0, 0.1)], 0.25) is None
+
+
 def test_spike_needs_a_clear_jump_over_baseline():
     flat = [(float(i), 2.0) for i in range(20)]
     assert spike(flat) is None

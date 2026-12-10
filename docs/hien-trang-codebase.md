@@ -975,7 +975,11 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
 - `report.validate` (`bf701ca`): không có `root_cause_rank` mà đúng một nguyên nhân `confirmed` thì lấy nguyên nhân đó
   (kèm ghi chú trong `validation`). s06 của `20261210-final4`: sau bản sửa lời nhắc, AI xác nhận bộ nhớ 95% giới hạn và
   chọn đúng bản sửa nhưng vẫn để nguyên nhân gốc rỗng. Hai nguyên nhân `confirmed` trở lên thì vẫn để rỗng.
-588 test qua.
+- Detector metrics: `CpuThrottling` lấy thời điểm bắt đầu của **đợt đang diễn ra** (`detectors.last_onset`; quãng dưới
+  ngưỡng dài hơn 4 mẫu mới tách đợt). s01 của `20261210-final4`: đuôi throttling của ca trước ở mẫu đầu, yên 3 phút, rồi
+  stress CPU; tính từ đuôi thì throttling bắt đầu 4 phút 45 giây trước độ trễ nên không giải thích được gì. Bộ nhớ vẫn
+  lấy lần vượt đầu tiên (sau OOM kill bộ nhớ tụt rồi tăng lại; đợt đầu là đợt giết container).
+589 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

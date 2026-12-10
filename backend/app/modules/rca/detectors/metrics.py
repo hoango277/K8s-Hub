@@ -30,6 +30,7 @@ from app.modules.rca.detectors import (
     first_at_or_above,
     from_unix,
     hhmm,
+    last_onset,
     linear_trend,
     series_values,
     spike,
@@ -106,7 +107,16 @@ async def _resources(ctx: Context, found: Found) -> None:
             if not points:
                 continue
             pod = ctx.topo.ensure_pod(ns, pod_name)
-            i = first_at_or_above(points, line)
+            # Throttling comes and goes with load: the stretch going on now is the one to
+            # time. Chaos Mesh s01 (20261210-final4): the tail of the case before throttled
+            # carts at the window's first sample, stopped, and the CPU stress began 4 minutes
+            # later; dated from the tail, the throttling could explain nothing. Memory keeps
+            # its first crossing: after an OOM kill it falls and climbs again, and the first
+            # stretch is the one that killed the container.
+            if type_ == "CpuThrottling":
+                i = last_onset(points, line)
+            else:
+                i = first_at_or_above(points, line)
             if i is not None:
                 at = from_unix(points[i][0])
                 peak = max(v for _, v in points)

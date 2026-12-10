@@ -189,6 +189,20 @@ def first_at_or_above(points: Sequence[tuple[float, float]], threshold: float) -
     return next((i for i, (_, v) in enumerate(points) if v >= threshold), None)
 
 
+def last_onset(points: Sequence[tuple[float, float]], threshold: float, gap: int = 4) -> int | None:
+    """Where the latest stretch at or above `threshold` began. A dip below it of more than
+    `gap` samples ends a stretch; shorter dips don't."""
+    above = [i for i, (_, v) in enumerate(points) if v >= threshold]
+    if not above:
+        return None
+    start = above[-1]
+    for i in reversed(above[:-1]):
+        if start - i > gap:
+            break
+        start = i
+    return start
+
+
 def ended_at(points: Sequence[tuple[float, float]], threshold: float) -> datetime | None:
     """When a series last stood at or above `threshold`, if it then fell below; None
     while its latest sample is still there (the state is not over)."""
