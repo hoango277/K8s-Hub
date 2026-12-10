@@ -275,9 +275,7 @@ Kế hoạch đầy đủ: `docs/ke-hoach/rca-groot.md`. Những điểm không 
 
 - **Ba tầng** (10/12/2026, `docs/ke-hoach/rca-baro.md`): Multi-source BARO (`baro.py`) xếp hạng **dịch vụ** bằng
   **mã của tác giả** (`fse-baro`, `RCAEval`, ghim cứng) — chỉ dựng đầu vào, không viết lại hay "cải tiến" thuật
-  toán trong repo này; đồ thị sự kiện giải thích **chuyện gì xảy ra** trong Kubernetes; LLM kiểm chứng. Luật do
-  nhóm viết, dựa trên hành vi mà tài liệu Kubernetes / Argo CD / Helm mô tả, và luật lan theo lời gọi của Groot.
-  Không ghi nguồn cho từng luật (người dùng quyết định 10/12/2026).
+  toán trong repo này; đồ thị sự kiện giải thích **chuyện gì xảy ra** trong Kubernetes; LLM kiểm chứng.
 - **LLM không bao giờ nhận log/metric/trace thô.** Detector biến dữ liệu thành *sự kiện* có bằng
   chứng ≤ 300 ký tự; luật nối sự kiện; xếp hạng tất định; LLM chỉ kiểm chứng top-k và viết báo cáo
   trong ngân sách tool cố định.

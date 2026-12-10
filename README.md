@@ -21,6 +21,18 @@ Nền tảng hỗ trợ vận hành Kubernetes bằng AI: ra lệnh bằng ngôn
 
 B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của người khác, C **ghi** số liệu của mình. Langfuse chỉ biết LLM *định* làm gì — phần *thực sự đã đổi gì trên cụm* nằm ở bảng `approvals` (kế hoạch, diff, người duyệt, kết quả, hoàn tác), xem ở trang Approvals.
 
+## RCA: ba tầng
+
+1. **Dịch vụ nào lỗi** — Multi-source BARO (BARO: Pham, Ha, Zhang, FSE 2024; bản nhiều nguồn trong RCAEval,
+   WWW 2025), chạy bằng mã của tác giả (`fse-baro`, `RCAEval`) trên metrics (Prometheus) và log (Loki).
+2. **Chuyện gì xảy ra trong Kubernetes** — đồ thị sự kiện kiểu Groot (ASE 2021). Luật nhân quả do nhóm viết, phát
+   triển dựa trên tài liệu chính thức của Kubernetes (probe, resource limit, lập lịch, eviction, rollout, Service và
+   endpoint), tài liệu Argo CD và Helm, và cách Groot nối lỗi lan theo lời gọi giữa các dịch vụ.
+3. **Kiểm chứng và báo cáo** — LLM đọc thêm log, trace qua công cụ trong ngân sách cố định, chọn bản sửa trong danh
+   sách ứng viên.
+
+Kế hoạch: [docs/ke-hoach/rca-baro.md](docs/ke-hoach/rca-baro.md).
+
 ## Stack
 
 **Backend** — FastAPI · LangGraph · Groq + Google Gemini · MCP · PostgreSQL + pgvector · Redis · kubernetes-asyncio · Langfuse

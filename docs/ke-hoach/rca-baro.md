@@ -41,10 +41,8 @@ phải công thức tự đặt.
      song với các detector (nó đọc dữ liệu thô, không đọc sự kiện), phần tính toán chạy trong thread.
 
 2. **Chuyện gì xảy ra trong Kubernetes: đồ thị sự kiện kiểu Groot** (giữ nguyên). Luật do nhóm viết, như Groot yêu
-   cầu (bài báo không công bố bộ luật), phát triển dựa trên hành vi mà tài liệu Kubernetes mô tả (probe, limit,
-   lập lịch, eviction, rollout, Service và endpoint), tài liệu Argo CD / Helm, và luật lan theo lời gọi giữa dịch vụ
-   của Groot (Kubernetes không mô tả phần này). Không ghi nguồn cho từng luật: người dùng quyết định 10/12/2026 sau
-   khi đã thử gắn (bản `dd6356a` có bảng nguồn từng luật, đã gỡ).
+   cầu (bài báo không công bố bộ luật). Bộ luật dựa trên những gì: xem mục RCA trong `README.md` (chỉ ghi ở đó,
+   không ghi trong mã — người dùng quyết định 10/12/2026).
 
 3. **Kiểm chứng và báo cáo: LLM** (giữ nguyên, `report.py`): đọc log, trace qua công cụ, chọn bản sửa trong danh sách.
 

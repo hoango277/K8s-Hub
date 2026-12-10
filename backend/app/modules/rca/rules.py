@@ -17,12 +17,6 @@ when both are present", 0.5 = "a plausible contributor".
 
 Rules are plain data on purpose: the next step (planned) is letting engineers
 add rules on the web, as Groot lets its SREs extend the rule grammar.
-
-The rules are this project's, built from documented behaviour: what the
-Kubernetes documentation says Kubernetes does (probes, resource limits,
-scheduling, eviction, rollouts, Services and their endpoints), what Argo CD
-and Helm change, and — for failures that travel along calls between services,
-which Kubernetes does not describe — Groot's rules across dependent services.
 """
 
 from __future__ import annotations

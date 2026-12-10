@@ -974,7 +974,7 @@ làm hỏng lượt chẩn đoán.
 | `detectors/traces.py` | Cạnh "gọi" thật từ span cha/con khác service; DownstreamErrors trên service bị gọi |
 
 **Lõi Groot:**
-- `rules.py` — **115 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; 3 lan theo lời gọi ngày 10/12/2026; dựa trên hành vi tài liệu Kubernetes / Argo CD / Helm mô tả và luật lan theo lời gọi của Groot, không ghi nguồn từng luật; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
+- `rules.py` — **115 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; 3 lan theo lời gọi ngày 10/12/2026; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
   điều kiện, trọng số, câu "why"); sai tên loại/quan hệ thì lỗi ngay lúc import. Ví dụ: rollout đổi
   image → ImagePullError; MemoryNearLimit → CrashLoop khi exit 137; scale về 0 → Service mất endpoint →
   lỗi ở bên gọi.
