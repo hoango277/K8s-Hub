@@ -15,7 +15,7 @@ snapshot → topology → event history → detectors → causal graph → ranki
 | `events_store.py` | Kubernetes events: API (≤1 h) + Loki history (`job="kubernetes-events"`, written by Alloy) |
 | `detectors/` | pods, workloads, nodes, changes (+ControllerRevision, Argo CD, Helm, Secret metadata), metrics (change-point, seasonal, leak), logs (Drain3, 6 h baseline, host mentions), traces, dependencies (Beyla client metrics) |
 | `baro.py` | Multi-source BARO (authors' code: `fse-baro`, `RCAEval`) ranks the services from metrics + logs; `combine` lets the graph explain each one |
-| `rules.py` | 115 causal rules as data; relations may chain (`owner+callee+pods`) for failures that travel along dependencies |
+| `rules.py` | 121 causal rules as data; relations may chain (`owner+callee+pods`) for failures that travel along dependencies |
 | `causality.py` | Builds the event graph backwards from symptoms; no rule, no edge |
 | `ranking.py` | Personalized PageRank on the reversed graph × type prior, root bonus, earlier wins ties |
 | `pipeline.py` | `analyze()` (deterministic, no DB) and stored runs (`rca_runs`), step progress |

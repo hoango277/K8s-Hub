@@ -109,6 +109,26 @@ async def test_no_change_point_means_no_ranking(monkeypatch):
     assert "no change point" in result.note
 
 
+async def test_the_detectors_start_is_used_when_bocpd_sees_nothing(monkeypatch):
+    """Chaos Mesh s05 on lab1: catalogue latency 0.01 -> 0.9 s, unseen by BOCPD on 24
+    points; the detectors had located the step."""
+    _patch(monkeypatch, _prometheus(api_slow=False))
+    hint = datetime.fromtimestamp(GRID[JUMP], UTC)
+    result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=hint)
+    assert result.anomaly_at == hint and result.start_from == "detectors"
+    assert result.services
+
+
+async def test_the_earlier_of_bocpd_and_the_detectors_wins(monkeypatch):
+    _patch(monkeypatch, _prometheus(api_slow=True))
+    early = datetime.fromtimestamp(GRID[JUMP - 3], UTC)
+    result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=early)
+    assert result.anomaly_at == early and result.start_from == "detectors"
+    late = datetime.fromtimestamp(GRID[-1], UTC)
+    result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=late)
+    assert result.start_from == "bocpd" and result.anomaly_at < late
+
+
 async def test_flat_series_are_no_anomaly_not_a_crash(monkeypatch):
     flat = {
         signal: [

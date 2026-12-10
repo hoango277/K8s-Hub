@@ -34,10 +34,10 @@ const STEPS = [
   { key: "snapshot", label: "Read the cluster" },
   { key: "dependencies", label: "Find which services call which" },
   { key: "events", label: "Collect Kubernetes events" },
+  { key: "detect", label: "Look for anomalies in state, changes, metrics, logs and traces" },
   // Only for a namespace diagnosis (a whole-cluster one has no single application to
   // rank), so it is listed once the backend reports it.
   { key: "baro", label: "Rank services with Multi-source BARO", optional: true },
-  { key: "detect", label: "Look for anomalies in state, changes, metrics, logs and traces" },
   { key: "graph", label: "Link events with causal rules" },
   { key: "rank", label: "Rank root-cause candidates" },
 ];
@@ -327,7 +327,8 @@ function ServiceRanking({ ranking }: { ranking: RcaServiceRanking }) {
   return (
     <div className="space-y-2 text-sm">
       <p className="text-xs text-[var(--muted-foreground)]">
-        Anomaly from {ranking.anomaly_at ? clock(ranking.anomaly_at) : "?"} (change point in latency and errors);{" "}
+        Anomaly from {ranking.anomaly_at ? clock(ranking.anomaly_at) : "?"} (
+        {ranking.start_from === "detectors" ? "where the requests stepped up" : "BOCPD change point"});{" "}
         {ranking.columns.metrics ?? 0} metric and {ranking.columns.logs ?? 0} log-template series compared with
         their normal level. BARO (FSE 2024), run with its authors&apos; code.
       </p>

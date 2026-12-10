@@ -1,14 +1,14 @@
 """One RCA run, end to end.
 
     snapshot → topology → event history → detectors → causal graph → ranking
-                                    └ Multi-source BARO (baro.py) ┘
+                                                   └ Multi-source BARO (baro.py) ┘
     (→ optional LLM verification + report, report.py)
 
 Three layers: BARO says WHICH SERVICE (a published algorithm, the authors' code),
 the causal graph says WHAT HAPPENED to it in Kubernetes terms, the LLM checks the
-result and writes the report. BARO runs beside the detectors (it reads raw metrics
-and logs, not events) and only for a namespace diagnosis: across a whole cluster
-there is no one application whose services it could rank.
+result and writes the report. BARO reads raw metrics and logs, after the detectors
+(they tell it when the requests stepped up), and only for a namespace diagnosis:
+across a whole cluster there is no one application whose services it could rank.
 
 `analyze()` is the deterministic part: no database, no LLM, a few seconds.
 `execute_run()` wraps it for a stored run (`rca_runs`): it records each step
@@ -60,6 +60,8 @@ logger = logging.getLogger(__name__)
 MAX_STORED_EVENTS = 300
 MAX_STORED_DEPENDENCIES = 200
 TARGET_KINDS = ("Workload", "Pod", "Service")
+# Request-level anomalies: their start is when the requests stepped up (BARO's anomaly start).
+REQUEST_ANOMALIES = ("LatencySpike", "ErrorRateSpike", "DownstreamErrors")
 # `rca_runs.namespace` of a whole-cluster diagnosis.
 CLUSTER = "*"
 
@@ -154,11 +156,15 @@ def _focus(namespace: str | None) -> str | None:
 
 
 async def _rank_services(
-    topo: topology.Topology, namespaces: set[str], start: datetime, end: datetime
+    topo: topology.Topology,
+    namespaces: set[str],
+    start: datetime,
+    end: datetime,
+    hint: datetime | None = None,
 ) -> tuple[ServiceRanking | None, list[str]]:
     """BARO, never failing the diagnosis: without it the graph ranks alone."""
     try:
-        return await baro.rank_services(topo, namespaces, start, end)
+        return await baro.rank_services(topo, namespaces, start, end, hint=hint)
     except Exception as exc:
         logger.exception("BARO failed")
         return None, [f"Multi-source BARO could not rank the services: {exc}"[:300]]
@@ -236,10 +242,6 @@ async def analyze(
     ctx = Context(snap, topo, kevents, start, end, approvals=approvals, warnings=warnings,
                   namespaces=scope)  # fmt: skip
     found = Found()
-    baro_task = None
-    if focus and get_settings().RCA_BARO_ENABLED:
-        await on_step("baro", "Ranking services with Multi-source BARO", "running")
-        baro_task = asyncio.create_task(_rank_services(topo, scope or {focus}, start, end))
     await on_step(
         "detect", "Looking for anomalies in state, changes, metrics, logs, traces", "running"
     )
@@ -263,6 +265,19 @@ async def analyze(
     events = found.all()
     await on_step("detect", f"Found {len(events)} events", "done")
 
+    services: ServiceRanking | None = None
+    if focus and get_settings().RCA_BARO_ENABLED:
+        await on_step("baro", "Ranking services with Multi-source BARO", "running")
+        # When requests stepped up, as the detectors located it: BARO's own BOCPD rarely
+        # settles on 15 s data (baro.py), so it runs after them.
+        hint = min(
+            (e.start for e in events if e.type in REQUEST_ANOMALIES and e.start >= start),
+            default=None,
+        )
+        services, baro_warnings = await _rank_services(topo, scope or {focus}, start, end, hint)
+        ctx.warnings += baro_warnings
+        await on_step("baro", _baro_label(services), "done")
+
     await on_step("graph", "Linking events with causal rules", "running")
     # Learned from feedback (learning.py); like approvals, it needs the database.
     weights = await learning.load() if with_approvals else learning.NEUTRAL
@@ -272,12 +287,6 @@ async def analyze(
     await on_step(
         "graph", f"Linked {len(graph.events)} events with {len(graph.edges)} edges", "done"
     )
-
-    services: ServiceRanking | None = None
-    if baro_task is not None:
-        services, baro_warnings = await baro_task
-        ctx.warnings += baro_warnings
-        await on_step("baro", _baro_label(services), "done")
 
     await on_step("rank", "Ranking root-cause candidates", "running")
     # Every graph root, best first: BARO's services pick from all of them.

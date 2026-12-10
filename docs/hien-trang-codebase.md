@@ -23,7 +23,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | Chống prompt injection gián tiếp | **Chạy được** (02/10, mở rộng 08/10/2026): kết quả tool và bằng chứng RCA đánh dấu untrusted, phát hiện lệnh cài trong dữ liệu (Anh + Việt), đề xuất lưu câu hỏi gốc + cờ, thẻ duyệt cảnh báo; đo trên kind: bị chiếm quyền 1/18 → 0/18, cảnh báo người dùng 0/18 → 17/18; che mật khẩu/token trong spec và log trước khi gửi LLM (mục 3.11) |
 | Sandbox chạy lệnh/script | **Chạy thật** cả `local` và `kubernetes` (pod sandbox đã apply lên lab1 ngày 30/09/2026) |
 | Đọc trace ứng dụng trên cụm (Grafana Tempo) | **Chạy được đầu-cuối**: 3 công cụ cho trợ lý, đã thử với Tempo thật trên lab1 |
-| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 115 luật, PageRank + **học trọng số từ phản hồi**, **tầng xếp hạng dịch vụ Multi-source BARO** (FSE 2024 / WWW 2025, mã của tác giả; 10/12/2026, nhánh `rca-baro`, chưa chạy trên lab1), AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
+| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 121 luật, PageRank + **học trọng số từ phản hồi**, **tầng xếp hạng dịch vụ Multi-source BARO** (FSE 2024 / WWW 2025, mã của tác giả; 10/12/2026, nhánh `rca-baro`, chưa chạy trên lab1), AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
 | Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Bản triển khai trên cụm (values lab1 ở repo GitOps) **chuyển sang Langfuse Cloud EU** (30/11/2026) cho nhẹ lab1. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
 | Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Chạy trên lab1** (người dùng cài 01–02/12/2026; kiểm qua SSH, chỉ đọc, ngày 06/12): Argo CD app `k8s-hub` và `k8s-hub-sandbox` Synced/Healthy, image `d4919eb` do Jenkins đẩy (commit `2e3f420` vào repo GitOps **`hoango277/K8s-Hub-Gitops`**), backend 1 replica `Recreate` (ClusterIP 8000), frontend NodePort **30800**. Trước đó đã kiểm cục bộ: 2 image build bằng Docker và kaniko, 460 test pass trong container Linux, Helm `lint` + kubeconform 37/37 (mục 5) |
@@ -965,8 +965,10 @@ toán đã công bố, chạy bằng mã của tác giả:
    (Drain3, ô 15 giây) và `RCAEval.e2e.baro.mmbaro` (gói `RCAEval` 1.12.3, `dataset="re2-ss"`) xếp hạng từng chuỗi.
    Lấy 5 dịch vụ đầu, mỗi dịch vụ kèm chuỗi xếp cao nhất của nó. Ba chỗ phải xử lý quanh mã tác giả (đã thử):
    `mmbaro` lấy 1 dòng trong 15 nên bảng 15 giây được trải ra từng giây; `bocpd` luôn trả thêm chỉ số `n` ở cuối
-   (bỏ qua); mọi cột độ trễ/lỗi hằng thì `bocpd` lỗi (kiểm trước, coi là không có bất thường). Chạy trong thread,
-   song song với detector; chỉ khi chẩn đoán một namespace (`RCA_BARO_ENABLED`, mặc định bật, chỉ qua biến môi
+   (bỏ qua); mọi cột độ trễ/lỗi hằng thì `bocpd` lỗi (kiểm trước, coi là không có bất thường). Thời điểm bất thường
+   bắt đầu = sớm nhất giữa điểm đổi đầu tiên của BOCPD và lúc detector thấy request tăng bước (`hint`,
+   `start_from` ghi nguồn): trên 24 điểm 15 giây BOCPD thường không kết luận (s03–s05) hoặc trễ 1–2 phút; RCAEval
+   cũng gọi `mmbaro` với thời điểm tiêm cho sẵn. Vì vậy BARO chạy SAU detector (trong thread); chỉ khi chẩn đoán một namespace (`RCA_BARO_ENABLED`, mặc định bật, chỉ qua biến môi
    trường); lỗi thì thành cảnh báo và đồ thị xếp hạng một mình.
 2. **`baro.combine` — ghép với đồ thị.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
    đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành chuỗi ngắn nhất xuống dịch vụ,
@@ -1003,7 +1005,7 @@ làm hỏng lượt chẩn đoán.
 | `detectors/traces.py` | Cạnh "gọi" thật từ span cha/con khác service; DownstreamErrors trên service bị gọi |
 
 **Lõi Groot:**
-- `rules.py` — **115 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; 3 lan theo lời gọi ngày 10/12/2026; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
+- `rules.py` — **121 luật dạng dữ liệu** (65 ban đầu + 47 thêm ngày 08/10/2026: nguồn thay đổi mới và lỗi lan qua phụ thuộc; 3 lan theo lời gọi và 6 `dep-*-downstreamerrors` ngày 10/12/2026; nguyên nhân, kết quả, quan hệ trong topology, độ trễ tối đa,
   điều kiện, trọng số, câu "why"); sai tên loại/quan hệ thì lỗi ngay lúc import. Ví dụ: rollout đổi
   image → ImagePullError; MemoryNearLimit → CrashLoop khi exit 137; scale về 0 → Service mất endpoint →
   lỗi ở bên gọi.

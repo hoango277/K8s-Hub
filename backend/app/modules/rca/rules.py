@@ -313,7 +313,10 @@ for cause, relation, weight in _CALLEE_DOWN:
             Rule(f"dep-{cause.lower()}-{effect.lower()}", cause, effect, f"owner+{relation}",
                  weight, f"A service this pod depends on is failing ({cause})")
         )  # fmt: skip
-    for effect in ("ErrorRateSpike", "LatencySpike"):
+    # DownstreamErrors(X) = calls TO X failed: X fails its callers when what X calls is
+    # down (Chaos Mesh s05, packet loss on catalogue: the load generator's calls to the
+    # front-end failed, and nothing linked that to catalogue having no endpoints).
+    for effect in ("ErrorRateSpike", "LatencySpike", "DownstreamErrors"):
         if (cause, effect, relation) not in _EXISTING:
             RULES.append(
                 Rule(f"dep-{cause.lower()}-{effect.lower()}", cause, effect, relation,

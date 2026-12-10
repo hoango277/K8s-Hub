@@ -6,6 +6,12 @@ series is scored by how far it moved, in units of its normal spread. Multi-sourc
 This module only builds their inputs — per-workload metrics every 15 s, every pod log
 line — and calls `bocpd` (fse-baro), `log_series` and `mmbaro` (RCAEval) unchanged.
 `combine` then lets the causal graph explain each ranked service.
+
+The anomaly start is the earlier of BOCPD's first change point and `hint`, when the
+detectors saw the requests step up. BOCPD was built for per-second data; on 24 points
+at 15 s it often settles on nothing (Chaos Mesh s03–s05 on lab1: a catalogue latency
+0.01 → 0.9 s went unseen) or minutes late. RCAEval itself calls mmbaro with the
+injection time given, the detection step being separate.
 """
 
 from __future__ import annotations
@@ -75,11 +81,13 @@ class ServiceRanking:
     services: list[RankedService] = field(default_factory=list)
     columns: dict[str, int] = field(default_factory=dict)
     note: str = ""
+    start_from: str = ""  # "bocpd" or "detectors": where the anomaly start came from
 
     def to_json(self) -> dict[str, Any]:
         return {
             "method": "Multi-source BARO (fse-baro 0.2.2, RCAEval 1.12.3)",
             "anomaly_at": self.anomaly_at.isoformat() if self.anomaly_at else None,
+            "start_from": self.start_from,
             "services": [s.to_json() for s in self.services],
             "columns": self.columns,
             "note": self.note,
@@ -160,9 +168,13 @@ async def _logs(
 
 
 def _run(
-    grid: list[int], metrics: dict[str, dict[int, float]], log_rows: list[dict[str, Any]]
-) -> tuple[int | None, list[str], dict[str, str], int]:
-    """The authors' code: (anomaly start, ranked columns, log templates, log columns)."""
+    grid: list[int],
+    metrics: dict[str, dict[int, float]],
+    log_rows: list[dict[str, Any]],
+    hint: float | None = None,
+) -> tuple[int | None, str, list[str], dict[str, str], int]:
+    """The authors' code: (anomaly start, its source, ranked columns, log templates, log
+    columns)."""
     import pandas as pd
     from baro.anomaly_detection import bocpd
     from RCAEval.convert.derive import log_series
@@ -179,12 +191,17 @@ def _run(
         c for c in series.columns
         if ("latency" in c or "_error" in c) and "queue-master" not in c and "rabbitmq_" not in c
     ] or list(series.columns)  # fmt: skip
-    if (series[watched].nunique() <= 1).all():
-        return None, [], {}, 0
-    # First change point, as the authors' reproduce_baro; bocpd always adds len(series).
-    start = next((i for i in bocpd(series) if MIN_NORMAL_POINTS <= i < len(grid)), None)
-    if start is None:
-        return None, [], {}, 0
+    starts: list[tuple[int, str]] = []
+    if not (series[watched].nunique() <= 1).all():
+        # First change point, as the authors' reproduce_baro; bocpd always adds len(series).
+        cps = [i for i in bocpd(series) if MIN_NORMAL_POINTS <= i < len(grid)]
+        starts += [(cps[0], "bocpd")] if cps else []
+    if hint is not None:
+        i = next((i for i, t in enumerate(grid) if t >= hint), len(grid))
+        starts += [(i, "detectors")] if MIN_NORMAL_POINTS <= i < len(grid) else []
+    if not starts:
+        return None, "", [], {}, 0
+    start, source = min(starts)
 
     templates: dict[str, str] = {}
     logts = pd.DataFrame({"time": grid})
@@ -197,12 +214,18 @@ def _run(
     # mmbaro expects 1 s samples and keeps one row in 15: spread the 15 s rows over seconds.
     per_second = frame.set_index("time").reindex(range(grid[0], grid[-1] + 1)).ffill().reset_index()
     out = mmbaro({"metric": per_second, "logts": logts}, inject_time=grid[start], dataset="re2-ss")
-    return grid[start], list(out["ranks"]), templates, len(logts.columns) - 1
+    return grid[start], source, list(out["ranks"]), templates, len(logts.columns) - 1
 
 
 async def rank_services(
-    topo: Topology, namespaces: set[str], start: datetime, end: datetime
+    topo: Topology,
+    namespaces: set[str],
+    start: datetime,
+    end: datetime,
+    *,
+    hint: datetime | None = None,
 ) -> tuple[ServiceRanking, list[str]]:
+    """`hint`: when the detectors saw requests step up, if they did (see the docstring)."""
     minutes = max(1, min(MAX_MINUTES, math.ceil((end - start).total_seconds() / 60)))
     ns_regex = "|".join(sorted(namespaces))
     (metrics, warnings), (log_rows, log_note) = await asyncio.gather(
@@ -214,13 +237,19 @@ async def rank_services(
     if len(grid) < 2 * MIN_NORMAL_POINTS:
         return ServiceRanking(None, note="Not enough metric points for BARO."), warnings
 
-    inject, ranks, templates, n_logs = await asyncio.to_thread(_run, grid, metrics, log_rows)
+    inject, source, ranks, templates, n_logs = await asyncio.to_thread(
+        _run, grid, metrics, log_rows, hint.timestamp() if hint else None
+    )
     ranking = ServiceRanking(
         datetime.fromtimestamp(inject, UTC) if inject is not None else None,
         columns={"metrics": len(metrics), "logs": n_logs},
+        start_from=source,
     )
     if inject is None:
-        ranking.note = "BOCPD found no change point in latency or errors: no anomaly to rank."
+        ranking.note = (
+            "No anomaly start: BOCPD found no change point in latency or errors, and no "
+            "detector saw requests step up."
+        )
         return ranking, warnings
     for column in ranks:
         key, suffix = column.split("_", 1)

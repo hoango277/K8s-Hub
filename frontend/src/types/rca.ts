@@ -90,8 +90,10 @@ export interface RcaRankedService {
 
 export interface RcaServiceRanking {
   method: string;
-  /** Start of the anomaly (BOCPD change point); null = no anomaly found. */
+  /** Start of the anomaly; null = no anomaly found. */
   anomaly_at: string | null;
+  /** Where that start came from: BARO's BOCPD, or the detectors (requests stepped up). */
+  start_from?: "bocpd" | "detectors" | "";
   services: RcaRankedService[];
   columns: { metrics?: number; logs?: number };
   /** Why nothing is ranked, when nothing is. */

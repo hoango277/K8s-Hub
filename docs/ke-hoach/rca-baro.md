@@ -37,8 +37,12 @@ phải công thức tự đặt.
    - mọi cột độ trễ/lỗi đều hằng thì `bocpd` của tác giả lỗi (bảng rỗng): K8s-Hub kiểm trước và coi là không có bất
      thường;
    - log được đếm trước bằng một truy vấn metric của Loki (`count_over_time`), quá ngưỡng thì không kéo dòng nào;
-   - lỗi bất kỳ ở tầng 1 không làm hỏng lượt chẩn đoán: thành cảnh báo, đồ thị xếp hạng một mình. Tầng 1 chạy song
-     song với các detector (nó đọc dữ liệu thô, không đọc sự kiện), phần tính toán chạy trong thread.
+   - lỗi bất kỳ ở tầng 1 không làm hỏng lượt chẩn đoán: thành cảnh báo, đồ thị xếp hạng một mình. Phần tính toán chạy
+     trong thread;
+   - (sửa 10/12/2026 sau các kịch bản s03–s05 trên lab1) thời điểm bất thường bắt đầu = sớm nhất giữa điểm đổi đầu
+     tiên của BOCPD và lúc detector thấy request tăng bước. BOCPD của tác giả làm cho dữ liệu mỗi giây; trên 24 điểm
+     15 giây nó thường không kết luận gì (độ trễ `catalogue` 0,01 → 0,9 s mà không thấy) hoặc trễ 1–2 phút. RCAEval
+     cũng gọi `mmbaro` với thời điểm tiêm cho sẵn (bước phát hiện tách riêng). Vì vậy tầng 1 chạy sau các detector.
 
 2. **Chuyện gì xảy ra trong Kubernetes: đồ thị sự kiện kiểu Groot** (giữ nguyên). Luật do nhóm viết, như Groot yêu
    cầu (bài báo không công bố bộ luật). Bộ luật dựa trên những gì: xem mục RCA trong `README.md` (chỉ ghi ở đó,
