@@ -963,7 +963,13 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   ghi chú, không mất một lượt gọi của báo cáo RCA (s04 lượt cuối).
 - `baro.combine`: `MetricAnomaly` xếp SAU mọi nút gốc của đồ thị. s07 (pod `catalogue` chết): pod chết không còn chuỗi
   metric nên top 5 của BARO là nhiễu, và ba `MetricAnomaly` đẩy `CrashLoop(catalogue)` ra khỏi top 3.
-586 test qua.
+- Báo cáo RCA (`0105dfc`): s06 (stress bộ nhớ `catalogue`, không có triệu chứng) — AI thấy bộ nhớ 94% giới hạn nhưng
+  trả `unclear`, không có nguyên nhân gốc, vì lời nhắc chỉ bảo nói "không có sự cố". Nay trạng thái tài nguyên có bằng
+  chứng (bộ nhớ gần giới hạn, CPU bị throttle, crash/restart) vẫn là kết luận: `confirmed`, là `root_cause_rank`, kèm
+  câu "chưa thấy ảnh hưởng". Lời nhắc từng bảo chép "id trước dấu hai chấm" của bản sửa, nhưng id có dấu hai chấm nên
+  AI trả `advice` và bản sửa bị bỏ; nay lời nhắc đòi cả id, và chỉ tên action cũng khớp khi đúng một ứng viên có action
+  đó (`report.resolve_fix`).
+587 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
