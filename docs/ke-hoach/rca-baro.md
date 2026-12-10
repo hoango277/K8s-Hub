@@ -56,10 +56,15 @@ phải công thức tự đặt.
   hiển thị được tính lại thành chuỗi ngắn nhất (BFS) xuống sự kiện của `front-end`.
 - Dịch vụ đã được một nguyên nhân chọn trước đó giải thích thì bỏ qua (`carts` sau chuỗi trên), không sinh thêm mục.
 - Dịch vụ không có nút gốc nào giải thích: tạo sự kiện `MetricAnomaly` trên workload, bằng chứng là cột BARO xếp cao
-  nhất của nó (ví dụ `carts_cpu`). Template log (dữ liệu của cụm) chỉ đi vào bằng chứng, nơi báo cáo bọc là dữ liệu
-  không tin cậy; không bao giờ vào tóm tắt sự kiện hay mục SERVICE RANKING của ngữ cảnh LLM.
+  nhất của nó (ví dụ `carts_cpu`), **xếp sau mọi nút gốc đã giải thích được dịch vụ của BARO**. Template log (dữ liệu của
+  cụm) chỉ đi vào bằng chứng, nơi báo cáo bọc là dữ liệu không tin cậy; không bao giờ vào tóm tắt sự kiện hay mục
+  SERVICE RANKING của ngữ cảnh LLM.
 - Còn chỗ trong top 3 thì thêm các nút gốc đồ thị chưa dùng: thay đổi và trạng thái Kubernetes không để lại dấu vết
   trong metrics (image sai khi Pod cũ vẫn chạy, scale về 0 trong namespace không có tải).
+- Vì sao `MetricAnomaly` xếp sau (sửa 10/12/2026 sau kịch bản s01 trên lab1, stress CPU `carts`): BARO xếp bộ nhớ của
+  `orders-db`, `user`, `payment` (dịch vụ rảnh, chuỗi gần như hằng nên IQR rất nhỏ) trên `front-end` và `carts`; bản đầu
+  tạo `MetricAnomaly` theo đúng thứ tự BARO nên ba mục đó chiếm hết top 3, đẩy `CpuThrottling(carts)` — nguyên nhân đúng,
+  có bằng chứng Kubernetes — ra ngoài. Thứ tự của BARO vẫn quyết định thứ tự giữa các nút gốc với nhau.
 - Lượt phân tích toàn cụm không chạy tầng 1 (quá nhiều chuỗi); chỉ chạy khi có namespace được chọn.
 
 ## Giới hạn của mã tác giả (giữ nguyên, không sửa)
