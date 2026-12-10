@@ -55,7 +55,7 @@ def _prometheus(*, api_slow: bool) -> dict[str, list[dict]]:
 
 def _patch(monkeypatch, prom_data, log_lines=(), log_count=None):
     async def query_range(promql, **_):
-        signal = next(s for s, q, _ in baro.QUERIES if q.replace("{ns}", NS) == promql)
+        signal = next(s for s, q in baro.QUERIES.items() if q.replace("{ns}", NS) == promql)
         return prom_data[signal]
 
     async def metric_range(_logql, **_):
@@ -115,7 +115,7 @@ async def test_flat_series_are_no_anomaly_not_a_crash(monkeypatch):
             {"metric": {"k8s_namespace_name": NS, "k8s_deployment_name": "api"},
              "values": [[t, "1"] for t in GRID]}
         ] if signal in ("latency-90", "error") else []
-        for signal, _, _ in baro.QUERIES
+        for signal in baro.QUERIES
     }  # fmt: skip
     _patch(monkeypatch, flat)
     result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END)

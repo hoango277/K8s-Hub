@@ -942,8 +942,8 @@ toán đã công bố, chạy bằng mã của tác giả:
    song song với detector; chỉ khi chẩn đoán một namespace (`RCA_BARO_ENABLED`, mặc định bật, chỉ qua biến môi
    trường); lỗi thì thành cảnh báo và đồ thị xếp hạng một mình.
 2. **`baro.combine` — ghép với đồ thị.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
-   đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành đường nặng nhất xuống dịch vụ,
-   Dijkstra trên −log trọng số); dịch vụ đã được nguyên nhân trước giải thích thì bỏ qua; không nút gốc nào giải
+   đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành chuỗi ngắn nhất xuống dịch vụ,
+   BFS); dịch vụ đã được nguyên nhân trước giải thích thì bỏ qua; không nút gốc nào giải
    thích thì tạo sự kiện `MetricAnomaly` (loại thứ 34) với bằng chứng nguồn `baro`. Chỗ trống trong top 3 dành cho
    nút gốc còn lại (thay đổi Kubernetes không để lại dấu vết trong metrics). Kết quả BARO lưu ở `graph.baro`, đi
    vào ngữ cảnh LLM thành mục SERVICE RANKING (chỉ tên và loại tín hiệu; template log là dữ liệu cụm nên chỉ nằm

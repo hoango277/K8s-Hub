@@ -16,7 +16,7 @@ Nền tảng hỗ trợ vận hành Kubernetes bằng AI: ra lệnh bằng ngôn
 | Lớp | Giám sát gì | Công cụ | Vị trí |
 |---|---|---|---|
 | **A** *(use case)* | LLM/agent: prompt, token, cost, tool call, độ trễ từng bước | Langfuse | [modules/observability/](backend/app/modules/observability/) |
-| **B** | Cụm K8s **đích** — nguồn evidence cho RCA | Prometheus, Loki *(chỉ đọc)* | [integrations/](backend/app/integrations/), [rca/collectors/](backend/app/modules/rca/collectors/) |
+| **B** | Cụm K8s **đích** — nguồn evidence cho RCA | Prometheus, Loki *(chỉ đọc)* | [integrations/](backend/app/integrations/), [rca/detectors/](backend/app/modules/rca/detectors/) |
 | **C** | Chính app K8s-Hub có sống/nhanh không | Prometheus scrape `/metrics`, logs → Loki | [core/telemetry.py](backend/app/core/telemetry.py) |
 
 B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của người khác, C **ghi** số liệu của mình. Langfuse chỉ biết LLM *định* làm gì — phần *thực sự đã đổi gì trên cụm* nằm ở bảng `approvals` (kế hoạch, diff, người duyệt, kết quả, hoàn tác), xem ở trang Approvals.

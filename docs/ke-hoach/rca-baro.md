@@ -53,7 +53,7 @@ phải công thức tự đặt.
   nằm trên dịch vụ, hoặc một sự kiện của dịch vụ nằm bên dưới nút gốc trong đồ thị (không chỉ trên chuỗi nặng nhất: chuỗi
   đó dừng ở triệu chứng đầu tiên). Ví dụ BARO xếp `front-end` đầu vì độ trễ tăng, đồ thị có `CpuThrottling(carts) →
   LatencySpike(carts) → LatencySpike(front-end)`, nên nguyên nhân hạng 1 là `CpuThrottling` của Pod `carts`, và chuỗi
-  hiển thị được tính lại thành đường nặng nhất (Dijkstra trên −log trọng số) xuống sự kiện của `front-end`.
+  hiển thị được tính lại thành chuỗi ngắn nhất (BFS) xuống sự kiện của `front-end`.
 - Dịch vụ đã được một nguyên nhân chọn trước đó giải thích thì bỏ qua (`carts` sau chuỗi trên), không sinh thêm mục.
 - Dịch vụ không có nút gốc nào giải thích: tạo sự kiện `MetricAnomaly` trên workload, bằng chứng là cột BARO xếp cao
   nhất của nó (ví dụ `carts_cpu`). Template log (dữ liệu của cụm) chỉ đi vào bằng chứng, nơi báo cáo bọc là dữ liệu
