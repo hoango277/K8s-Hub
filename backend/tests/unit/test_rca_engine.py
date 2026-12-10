@@ -498,6 +498,14 @@ def test_validator_repairs_prefixed_ids_and_fix_lines_and_keeps_steps_per_cause(
     assert notes == []
 
 
+def test_fix_named_by_its_action_only_when_unambiguous():
+    """Seen with gpt-oss: fix_id "advice" for "advice:MemoryNearLimit:Pod/ns/p"."""
+    one = remediation.Fix("advice:MemoryNearLimit:Pod/ns/p", "e", "advice", "Raise the limit", {})
+    two = remediation.Fix("advice:CpuThrottling:Pod/ns/p", "e", "advice", "Raise the CPU", {})
+    assert report.resolve_fix("advice", {one.id: one}) is one
+    assert report.resolve_fix("advice", {one.id: one, two.id: two}) is None
+
+
 def test_gitops_advice_without_revision_has_no_question_mark():
     f = Found()
     ev = f.add("GitOpsSync", POD, at(0), "s", application="netbox")
