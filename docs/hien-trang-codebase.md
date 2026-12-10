@@ -972,7 +972,10 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
 - `rules._began_with_it` (`6769fad`): throttling chỉ giải thích hậu quả bắt đầu trong `SLACK` kể từ khi nó bắt đầu, kể
   cả khi không `chronic`. s02 của `20261210-final4`: đuôi JVM `carts` (sau OOM ở ca trước) vượt ngưỡng ở mẫu thứ hai của
   cửa sổ nên không `chronic`, và được coi là nguyên nhân của độ trễ do trễ mạng bắt đầu 4 phút sau.
-587 test qua.
+- `report.validate` (`bf701ca`): không có `root_cause_rank` mà đúng một nguyên nhân `confirmed` thì lấy nguyên nhân đó
+  (kèm ghi chú trong `validation`). s06 của `20261210-final4`: sau bản sửa lời nhắc, AI xác nhận bộ nhớ 95% giới hạn và
+  chọn đúng bản sửa nhưng vẫn để nguyên nhân gốc rỗng. Hai nguyên nhân `confirmed` trở lên thì vẫn để rỗng.
+588 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
