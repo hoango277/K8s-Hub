@@ -969,6 +969,9 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   câu "chưa thấy ảnh hưởng". Lời nhắc từng bảo chép "id trước dấu hai chấm" của bản sửa, nhưng id có dấu hai chấm nên
   AI trả `advice` và bản sửa bị bỏ; nay lời nhắc đòi cả id, và chỉ tên action cũng khớp khi đúng một ứng viên có action
   đó (`report.resolve_fix`).
+- `rules._began_with_it` (`6769fad`): throttling chỉ giải thích hậu quả bắt đầu trong `SLACK` kể từ khi nó bắt đầu, kể
+  cả khi không `chronic`. s02 của `20261210-final4`: đuôi JVM `carts` (sau OOM ở ca trước) vượt ngưỡng ở mẫu thứ hai của
+  cửa sổ nên không `chronic`, và được coi là nguyên nhân của độ trễ do trễ mạng bắt đầu 4 phút sau.
 587 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
