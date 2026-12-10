@@ -959,7 +959,9 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   mẫu đầu; luật throttle chỉ nối khi hậu quả bắt đầu trong `SLACK` của nó (`rules._began_with_it`).
 - BARO lấy thời điểm bắt đầu sớm nhất giữa BOCPD và detector (mục "Ba tầng"); báo cáo RCA dùng `max_tokens` 8192 và
   ghi log `finish_reason` khi câu trả lời không phải JSON (s08: `gpt-oss-120b` trả JSON hỏng hai lần).
-585 test qua.
+- Công cụ `get_pod_logs`: `previous=True` cho container chưa từng khởi động lại → API trả 400; nay trả log hiện tại kèm
+  ghi chú, không mất một lượt gọi của báo cáo RCA (s04 lượt cuối).
+586 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

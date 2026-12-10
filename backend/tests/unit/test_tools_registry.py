@@ -222,3 +222,22 @@ def test_crashloop_is_failing_now():
 def test_finished_probe_pod_is_completed_not_a_problem():
     group, _ = k8s_tools._pod_row(_pod("Succeeded", ready=False))
     assert group == k8s_tools.COMPLETED
+
+
+async def test_previous_log_of_a_container_that_never_restarted_falls_back(monkeypatch):
+    """Chaos Mesh s04 on lab1: the RCA report asked for previous=True, got a 400 and
+    lost a tool call. The current log comes back, said to be the current one."""
+    from app.integrations.k8s import client as k8s
+
+    async def pod_logs(_ns, _name, *, container=None, previous=False, tail_lines=100):
+        if previous:
+            raise k8s.K8sError("The Kubernetes API returned 400 for logs.")
+        return "GET /orders 200\n"
+
+    monkeypatch.setattr(k8s_tools.k8s, "pod_logs", pod_logs)
+    monkeypatch.setattr(k8s_tools, "check_namespace", lambda _ns: None)
+    out = await k8s_tools.get_pod_logs.ainvoke(
+        {"namespace": "shop", "name": "orders-1", "previous": True}
+    )
+    assert out.startswith("(No previous instance: this is the current log.)")
+    assert "GET /orders 200" in out

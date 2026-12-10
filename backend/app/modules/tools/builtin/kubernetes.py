@@ -234,28 +234,36 @@ async def get_pod_logs(
         previous: read the log of the previous (crashed) instance.
         tail_lines: how many lines from the end, 1–500 (default 100).
     """
+    note = ""
     try:
         check_namespace(namespace)
         check_name("pod", name)
         if container:
             check_name("container", container)
-        text = await k8s.pod_logs(
-            namespace,
-            name,
-            container=container,
-            previous=previous,
-            tail_lines=clamp(tail_lines, 1, 500),
-        )
+        lines = clamp(tail_lines, 1, 500)
+        try:
+            text = await k8s.pod_logs(
+                namespace, name, container=container, previous=previous, tail_lines=lines
+            )
+        except k8s.K8sError:
+            if not previous:
+                raise
+            # A container that never restarted has no previous instance: the API answers
+            # 400, and the RCA report lost a tool call to it (Chaos Mesh s04 on lab1).
+            text = await k8s.pod_logs(
+                namespace, name, container=container, previous=False, tail_lines=lines
+            )
+            note = "(No previous instance: this is the current log.)\n"
     except (ToolInputError, k8s.K8sError) as exc:
         return _fail(exc)
     if not text.strip():
-        return "The log is empty."
+        return note + "The log is empty."
     # Before the cut, so a secret is never split in half with its tail kept.
     text = redact_text(text)
     if len(text) > MAX_LOG_CHARS:
         # Keep the END: the error that matters is at the bottom of a log.
         text = f"… (earlier lines cut)\n{text[-MAX_LOG_CHARS:]}"
-    return text
+    return note + text
 
 
 @tool(parse_docstring=True)
