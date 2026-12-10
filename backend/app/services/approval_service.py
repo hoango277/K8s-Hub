@@ -98,7 +98,9 @@ def _check_scope(plan: ActionPlan, actor: Any) -> None:
 
 
 def _unscanned(flags: list[dict[str, Any]] | None) -> bool:
-    return any(f.get("status") == "unscanned" or "unscanned" in f.get("signals", []) for f in flags or [])
+    return any(
+        f.get("status") == "unscanned" or "unscanned" in f.get("signals", []) for f in flags or []
+    )
 
 
 # --------------------------------------------------------------------------
@@ -143,15 +145,21 @@ async def propose(
     notes = "\n".join(f"Note: {n}" for n in plan.notes)
     async with get_sessionmaker()() as db:
         if thread_id and settings.SECURITY_HARDENED:
-            thread = await db.scalar(select(ChatThread).where(ChatThread.id == thread_id).with_for_update())
+            thread = await db.scalar(
+                select(ChatThread).where(ChatThread.id == thread_id).with_for_update()
+            )
             if thread is None or thread.user_id != actor.id:
                 raise ApprovalError("The proposal does not belong to this user's thread.")
             from app.modules.nl_command.injection import merge_flags
 
             risk_flags = merge_flags(thread.security_flags or [], risk_flags or [])
-            count = await db.scalar(select(func.count()).select_from(Approval).where(Approval.thread_id == thread_id))
+            count = await db.scalar(
+                select(func.count()).select_from(Approval).where(Approval.thread_id == thread_id)
+            )
             if int(count or 0) >= settings.SECURITY_MAX_CHANGES_PER_THREAD:
-                raise ApprovalError("This conversation reached its change budget. Start a new reviewed session.")
+                raise ApprovalError(
+                    "This conversation reached its change budget. Start a new reviewed session."
+                )
         row = Approval(
             id=uuid.uuid4(),
             kind=plan.kind,
@@ -183,7 +191,12 @@ async def propose(
                 row.id, row.risk_flags,
             )
 
-        if settings.K8S_EXECUTION_MODE == "auto" and can_decide(actor) and not row.risk_flags and not settings.SECURITY_HARDENED:
+        if (
+            settings.K8S_EXECUTION_MODE == "auto"
+            and can_decide(actor)
+            and not row.risk_flags
+            and not settings.SECURITY_HARDENED
+        ):
             await _decide_and_run(db, row, decided_by=None, decided_by_email=AUTO_DECIDER)
         await db.refresh(row)
         return row
@@ -285,7 +298,9 @@ async def approve(db: AsyncSession, approval_id: uuid.UUID, actor: Any) -> Appro
     _check_scope(plan, actor)
     if get_settings().SECURITY_HARDENED:
         if not row.plan_digest or row.plan_digest != plan_digest(row.plan):
-            raise ApprovalError("The plan has no integrity binding or changed. Create a new proposal.")
+            raise ApprovalError(
+                "The plan has no integrity binding or changed. Create a new proposal."
+            )
         flags = row.risk_flags or []
         if row.thread_id:
             thread = await db.get(ChatThread, row.thread_id)
@@ -295,15 +310,28 @@ async def approve(db: AsyncSession, approval_id: uuid.UUID, actor: Any) -> Appro
 
             merged = merge_flags(flags, thread.security_flags or [])
             if merged != merge_flags(flags):
-                raise ApprovalError("Session security changed after this proposal. Create a new proposal.")
+                raise ApprovalError(
+                    "Session security changed after this proposal. Create a new proposal."
+                )
         if _unscanned(flags):
-            raise ApprovalError("Unscanned evidence: changes are blocked. Restore the guard and start a fresh diagnosis.")
-        risky = row.danger == "dangerous" or plan.kind in {"set_image", "delete_pod", "mcp"} or bool(flags)
-        if risky and (row.requested_by == actor.id or row.requested_by_email.lower() == actor.email.lower()):
+            raise ApprovalError(
+                "Unscanned evidence: changes are blocked. Restore the guard and start a "
+                "fresh diagnosis."
+            )
+        risky = (
+            row.danger == "dangerous"
+            or plan.kind in {"set_image", "delete_pod", "mcp"}
+            or bool(flags)
+        )
+        if risky and (
+            row.requested_by == actor.id or row.requested_by_email.lower() == actor.email.lower()
+        ):
             raise ApprovalError("A different engineer must approve this risky change.")
         for op in plan.ops:
             status, obj = await executor.res.request("GET", op.read_path or op.path)
-            current = {k: str((obj.get("metadata") or {}).get(k, "")) for k in ("uid", "resourceVersion")}
+            current = {
+                k: str((obj.get("metadata") or {}).get(k, "")) for k in ("uid", "resourceVersion")
+            }
             if status != 200 or not op.preconditions or current != op.preconditions:
                 raise ApprovalError("The target changed after dry-run. Create a new proposal.")
     await _decide_and_run(db, row, decided_by=actor.id, decided_by_email=actor.email)
@@ -445,8 +473,14 @@ async def list_approvals(
 
 
 async def pending_count(db: AsyncSession) -> int:
-    stmt = select(func.count()).select_from(Approval).where(
-        Approval.status == "pending", Approval.expires_at > _now(), namespace_filter(Approval.namespace)
+    stmt = (
+        select(func.count())
+        .select_from(Approval)
+        .where(
+            Approval.status == "pending",
+            Approval.expires_at > _now(),
+            namespace_filter(Approval.namespace),
+        )
     )
     return int((await db.execute(stmt)).scalar_one())
 

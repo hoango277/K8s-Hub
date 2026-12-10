@@ -29,7 +29,10 @@ def visible_to(user: Any):
     if scope is not None:
         # A report focused on A can still contain B. Hide historical reports
         # whose recorded collection scope cannot be proven safe for this user.
-        scoped = and_(scoped, or_(RcaRun.graph.is_(None), RcaRun.graph["namespaces"].contained_by(sorted(scope))))
+        scoped = and_(
+            scoped,
+            or_(RcaRun.graph.is_(None), RcaRun.graph["namespaces"].contained_by(sorted(scope))),
+        )
 
     if has_role(user, ("engineer",)):
         return scoped

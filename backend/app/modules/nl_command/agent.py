@@ -64,7 +64,8 @@ NARRATED_CHANGE = re.compile(
 NOT_CALLED = (
     "Your reply describes a cluster change, but you did not call any write tool, so NOTHING was "
     "proposed: no approval card exists. If you have what you need, call the write tool now "
-    "using an AVAILABLE structured tool instead of describing it. If the change was already proposed earlier, "
+    "using an AVAILABLE structured tool instead of describing it. "
+    "If the change was already proposed earlier, "
     "or you still need details from the user, answer briefly without calling a tool."
 )
 NUDGED = "k8s_hub_nudged"

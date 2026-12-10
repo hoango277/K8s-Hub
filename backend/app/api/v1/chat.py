@@ -474,9 +474,13 @@ async def _save_result(
 
                 from app.modules.nl_command.injection import merge_flags
 
-                thread = await db.scalar(select(ChatThread).where(ChatThread.id == message.thread_id).with_for_update())
+                thread = await db.scalar(
+                    select(ChatThread).where(ChatThread.id == message.thread_id).with_for_update()
+                )
                 if thread is not None:
-                    thread.security_flags = merge_flags(thread.security_flags or [], collector.security_flags)
+                    thread.security_flags = merge_flags(
+                        thread.security_flags or [], collector.security_flags
+                    )
             await svc.finish_assistant_message(
                 db,
                 message,

@@ -269,7 +269,9 @@ async def refresh_server(db: AsyncSession, server: McpServer, *, _mcp_server: An
     rows = []
     for t in remote:
         old = known.get(t.name)
-        changed = old is not None and (old.description != t.description or old.input_schema != t.input_schema)
+        changed = old is not None and (
+            old.description != t.description or old.input_schema != t.input_schema
+        )
         rows.append(
             McpTool(
                 server_id=server.id,

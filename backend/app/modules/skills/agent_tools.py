@@ -136,7 +136,11 @@ def skill_tools() -> list[BaseTool]:
     """The three skill tools — only when at least one skill is enabled."""
     from app.core.config import get_settings
 
-    tools = [load_skill, read_skill_file] if get_settings().SECURITY_HARDENED else [load_skill, read_skill_file, run_skill_script]
+    tools = (
+        [load_skill, read_skill_file]
+        if get_settings().SECURITY_HARDENED
+        else [load_skill, read_skill_file, run_skill_script]
+    )
     return tools if store.enabled() else []
 
 

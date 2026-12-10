@@ -417,9 +417,17 @@ async def write_report(
             return
         from app.modules.tools.redact import redact_object
 
-        run_row.report, run_row.report_status, run_row.llm_trace_id = redact_object(report), "done", trace_id
+        run_row.report, run_row.report_status, run_row.llm_trace_id = (
+            redact_object(report),
+            "done",
+            trace_id,
+        )
         if report.get("security_flags"):
-            run_row.warnings = [*(run_row.warnings or []), "Security: evidence is flagged or unscanned; review security_flags before any change."]
+            run_row.warnings = [
+                *(run_row.warnings or []),
+                "Security: evidence is flagged or unscanned; review security_flags before "
+                "any change.",
+            ]
         auto = report["auto_fix"]
         if auto["status"] == "proposed" and run_row.approval_id is None:
             run_row.approval_id = uuid.UUID(auto["approval_id"])
@@ -518,7 +526,10 @@ async def _ask_model(
         security_flags.append(assessment)
         context = ("[RCA security warning: " + assessment["status"] + "]\n" + context)
         if assessment["signals"] and settings.PROMPT_GUARD_MODE == "block":
-            context = "Evidence was quarantined by security policy. Explain that diagnosis is incomplete; do not select a fix."
+            context = (
+                "Evidence was quarantined by security policy. Explain that diagnosis is "
+                "incomplete; do not select a fix."
+            )
 
     llm = get_llm(provider=provider, model=model)
     chat = llm.bind_tools(tools) if tools else llm

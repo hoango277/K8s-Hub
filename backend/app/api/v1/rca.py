@@ -395,7 +395,16 @@ async def propose_fix(
             requested_by=user.id,
             email=user.email,
             request_text=f"Fix from diagnosis {run_id}: {fix.title}",
-            risk_flags=((run.report or {}).get("security_flags") or []) if (run.report or {}).get("security_scan_complete") else [{"tool": "rca", "signals": ["unscanned"], "status": "unscanned", "reason": "No completed security scan on this diagnosis"}],
+            risk_flags=((run.report or {}).get("security_flags") or [])
+            if (run.report or {}).get("security_scan_complete")
+            else [
+                {
+                    "tool": "rca",
+                    "signals": ["unscanned"],
+                    "status": "unscanned",
+                    "reason": "No completed security scan on this diagnosis",
+                }
+            ],
         )
     except (ToolInputError, ValueError) as exc:  # ApprovalError is a ValueError
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc

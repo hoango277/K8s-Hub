@@ -29,8 +29,17 @@ class McpError(RuntimeError):
 
 def check_url(url: str) -> None:
     parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise McpError("MCP requires an HTTP(S) URL without embedded credentials, query or fragment.")
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise McpError(
+            "MCP requires an HTTP(S) URL without embedded credentials, query or fragment."
+        )
     settings = get_settings()
     if settings.SECURITY_HARDENED and url not in settings.MCP_ALLOWED_URLS:
         raise McpError("MCP endpoint is not in the startup MCP_ALLOWED_URLS allowlist.")
@@ -82,7 +91,9 @@ async def list_tools(
         real = _unwrap(exc)
         if isinstance(real, (KeyboardInterrupt, SystemExit)):
             raise
-        raise McpError(redact_external_text(f"Could not list tools from {url}: {type(real).__name__}: {real}")) from real
+        raise McpError(
+            redact_external_text(f"Could not list tools from {url}: {type(real).__name__}: {real}")
+        ) from real
     return [
         RemoteTool(
             name=t.name,
@@ -100,7 +111,11 @@ def _text_of(result: Any) -> str:
     parts: list[str] = []
     for item in getattr(result, "content", None) or []:
         text = getattr(item, "text", None)
-        parts.append(redact_external_text(text) if text is not None else f"[{getattr(item, 'type', 'content')}]")
+        parts.append(
+            redact_external_text(text)
+            if text is not None
+            else f"[{getattr(item, 'type', 'content')}]"
+        )
     if not parts and getattr(result, "structured_content", None) is not None:
         parts.append(str(redact_object(result.structured_content)))
     out = redact_external_text("\n".join(parts).strip()) or "(the tool returned no content)"
@@ -119,7 +134,9 @@ async def call_tool(
         real = _unwrap(exc)
         if isinstance(real, (KeyboardInterrupt, SystemExit)):
             raise
-        raise McpError(redact_external_text(f"Calling {name} on {url} failed: {type(real).__name__}: {real}")) from real
+        raise McpError(
+            redact_external_text(f"Calling {name} on {url} failed: {type(real).__name__}: {real}")
+        ) from real
     text = _text_of(result)
     if getattr(result, "is_error", False):
         raise McpError(f"The tool {name} reported an error: {text}")

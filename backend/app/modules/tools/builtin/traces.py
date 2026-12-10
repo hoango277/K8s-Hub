@@ -34,7 +34,9 @@ async def list_traced_services() -> str:
     you need the exact service name for search_traces.
     """
     if allowed_namespaces():
-        return "Use search_traces with an allowed namespace; the global service catalog is restricted."
+        return (
+            "Use search_traces with an allowed namespace; the global service catalog is restricted."
+        )
     try:
         services = await tempo.list_services()
     except tempo.TempoError as exc:
@@ -95,7 +97,9 @@ async def search_traces(
         if namespaces:
             # Search may match a permitted child span while the trace root
             # belongs to another namespace. Do not expose global root metadata.
-            lines.append(f"- {h.trace_id}: {h.matched_spans} matching span(s) in permitted namespaces")
+            lines.append(
+                f"- {h.trace_id}: {h.matched_spans} matching span(s) in permitted namespaces"
+            )
             continue
         when = datetime.fromtimestamp(h.start_ns / 1e9, UTC).strftime("%H:%M:%S UTC")
         lines.append(

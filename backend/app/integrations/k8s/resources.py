@@ -177,7 +177,9 @@ async def request(
     from app.integrations.k8s.executor_gateway import forward
     from app.modules.tools.guard import ToolInputError, check_cluster_access, check_namespace
 
-    if get_settings().SECURITY_HARDENED and re.match(r"^/api/v1/(?:namespaces/[^/]+/)?secrets(?:/|$)", path):
+    if get_settings().SECURITY_HARDENED and re.match(
+        r"^/api/v1/(?:namespaces/[^/]+/)?secrets(?:/|$)", path
+    ):
         raise K8sError("Secret access is disabled by security policy.")
 
     if current_actor() is not None:
@@ -185,7 +187,9 @@ async def request(
         try:
             if "namespaces" in parts and len(parts) > parts.index("namespaces") + 1:
                 check_namespace(parts[parts.index("namespaces") + 1])
-            elif (parts[:2] == ["api", "v1"] and len(parts) > 2) or (parts[:1] == ["apis"] and len(parts) > 3):
+            elif (parts[:2] == ["api", "v1"] and len(parts) > 2) or (
+                parts[:1] == ["apis"] and len(parts) > 3
+            ):
                 check_cluster_access()
         except ToolInputError as exc:
             raise K8sError(str(exc)) from exc
