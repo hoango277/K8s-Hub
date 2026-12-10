@@ -277,6 +277,29 @@ def test_memory_cause_gets_advice_only():
     assert fix.action == "advice" and not fix.proposable
 
 
+def test_throttling_and_request_roots_get_advice():
+    f = Found()
+    cpu = f.add("CpuThrottling", POD, at(0), "t", container="app", peak=1.0)
+    slow = f.add("LatencySpike", API, at(0), "s", value=2.4, baseline=0.05)
+    graph = {"events": [cpu.to_json(), slow.to_json()]}
+    (fix,) = remediation.candidates(graph, [[cpu.id]])
+    assert "CPU limit" in fix.title and "100%" in fix.title
+    (fix,) = remediation.candidates(graph, [[slow.id]])
+    assert "network path" in fix.title and fix.action == "advice"
+
+
+def test_equal_scores_at_the_same_time_go_to_the_larger_step():
+    """Chaos Mesh s04: orders +2.4 s and its callee shipping +0.07 s at the same sample."""
+    f = Found()
+    # web calls api; api barely slower, so it can't explain web: two independent roots.
+    f.add("LatencySpike", API, at(0), "small", value=0.07, baseline=0.0)
+    f.add("LatencySpike", WEB, at(0), "large", value=2.4, baseline=0.05)
+    graph, hyps, _ = analyse(f)
+    assert not graph.edges
+    first_two = [h.event_id for h in hyps[:2]]
+    assert first_two == [f"LatencySpike:{WEB.key}", f"LatencySpike:{API.key}"]
+
+
 # --- the AI's fix, proposed without a click ------------------------------------------------
 
 

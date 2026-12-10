@@ -29,7 +29,7 @@ from collections import defaultdict
 
 from app.modules.rca.causality import CausalGraph
 from app.modules.rca.learning import NEUTRAL, Weights
-from app.modules.rca.model import CausalEdge, Hypothesis
+from app.modules.rca.model import CausalEdge, Event, Hypothesis
 
 DAMPING = 0.85
 ITERATIONS = 100
@@ -89,6 +89,14 @@ def _chain(graph: CausalGraph, root: str) -> tuple[list[str], list[str]]:
     return best[1], best[2]
 
 
+def _step_size(ev: Event) -> float:
+    """How far a request anomaly moved (value − baseline); 0 for other events."""
+    try:
+        return float(ev.attrs["value"]) - float(ev.attrs["baseline"])
+    except (KeyError, TypeError, ValueError):
+        return 0.0
+
+
 def rank(graph: CausalGraph, k: int = TOP_K, weights: Weights = NEUTRAL) -> list[Hypothesis]:
     ppr = pagerank(graph)
     has_cause = {e.effect for e in graph.edges}
@@ -98,8 +106,9 @@ def rank(graph: CausalGraph, k: int = TOP_K, weights: Weights = NEUTRAL) -> list
         prior = ev.prior * weights.type(ev.type)  # × what feedback taught about this type
         score = value * prior * (ROOT_BONUS if event_id not in has_cause else 1.0)
         scored.append((score, ev.start, event_id))
-    # Highest score first; among (near-)equal scores, the earlier event.
-    scored.sort(key=lambda x: (-round(x[0], 6), x[1]))
+    # Highest score first; among (near-)equal scores, the earlier event, then the larger
+    # step (Chaos Mesh s04: orders +2.4 s and its callee shipping +0.07 s, same sample).
+    scored.sort(key=lambda x: (-round(x[0], 6), x[1], -_step_size(graph.events[x[2]])))
     total = sum(s for s, _, _ in scored) or 1.0
     roots = [s for s in scored if s[2] not in has_cause] or scored
     out = []

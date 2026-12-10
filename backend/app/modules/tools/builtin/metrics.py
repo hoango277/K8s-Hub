@@ -24,7 +24,7 @@ from app.modules.tools.schema import Category, Danger, ToolSpec
 # metacharacter in the =~ matcher and pod names almost never contain one.
 _POD_PREFIX = re.compile(r"^[a-z0-9]([-a-z0-9]{0,62})?$")
 
-Metric = Literal["cpu", "memory", "restarts", "throttling"]
+Metric = Literal["cpu", "memory", "restarts", "throttling", "latency", "errors"]
 
 _SEL = 'namespace="{ns}", pod=~"^{pod}.*", container!="", container!="POD"'
 _BY = "sum by (pod, container)"
@@ -42,6 +42,28 @@ QUERIES: dict[str, str] = {
         f" / {_BY} (rate(container_cpu_cfs_periods_total{{{_SEL}}}[1m]))"
     ),
 }
+# Requests the pod served (Beyla): p95 latency and 5xx share. The RCA report had no way to
+# check a latency cause — a network delay leaves no Kubernetes event — and answered
+# "unclear" (Chaos Mesh s04). Labels renamed to pod/container like the cAdvisor series.
+_HTTP = "http_server_request_duration_seconds"
+_REQ = 'k8s_namespace_name="{ns}", k8s_pod_name=~"^{pod}.*"'
+_REQ_BY = "sum by (k8s_pod_name, k8s_container_name"
+
+
+def _as_pod(query: str) -> str:
+    inner = f'label_replace({query}, "pod", "$1", "k8s_pod_name", "(.*)")'
+    return f'label_replace({inner}, "container", "$1", "k8s_container_name", "(.*)")'
+
+
+QUERIES["latency"] = _as_pod(
+    f"histogram_quantile(0.95, {_REQ_BY}, le) (rate({_HTTP}_bucket{{{_REQ}}}[1m])))"
+)
+_ALL = f"{_REQ_BY}) (rate({_HTTP}_count{{{_REQ}}}[1m]))"
+# A pod with no 5xx has no 5xx series: "or" the total × 0 so it reads 0%, not "no data".
+QUERIES["errors"] = _as_pod(
+    f'({_REQ_BY}) (rate({_HTTP}_count{{{_REQ}, http_response_status_code=~"5.."}}[1m]))'
+    f" or {_ALL} * 0) / {_ALL}"
+)
 LIMITS = (
     f"{_BY} (kube_pod_container_resource_limits"
     '{namespace="{ns}", pod=~"^{pod}.*", resource="{res}"})'
@@ -53,8 +75,10 @@ def _fmt(metric: str, value: float) -> str:
         return f"{value * 1000:.0f}m"
     if metric == "memory":
         return f"{value / 2**20:.0f}Mi"
-    if metric == "throttling":
+    if metric in ("throttling", "errors"):
         return f"{value:.0%}"
+    if metric == "latency":
+        return f"{value:.2f}s"
     return f"{value:.0f}"
 
 
@@ -64,15 +88,16 @@ def _fill(template: str, ns: str, pod: str, res: str = "") -> str:
 
 @tool(parse_docstring=True)
 async def pod_metrics(namespace: str, pod: str, metric: Metric, range_minutes: int = 60) -> str:
-    """CPU, memory, restarts or CPU throttling of a workload's containers over time.
+    """CPU, memory, restarts, CPU throttling, request latency or errors of a workload's pods.
 
-    Use to check resource pressure: memory close to its limit before an
-    OOMKilled, CPU throttling behind slowness, or restarts climbing.
+    Use to check resource pressure (memory close to its limit before an OOMKilled,
+    CPU throttling behind slowness, restarts climbing) and what the pods' clients
+    see: p95 latency of the HTTP requests they serve, and the share answered 5xx.
 
     Args:
         namespace: Kubernetes namespace.
         pod: pod name or name prefix (a deployment name matches all its pods).
-        metric: one of cpu, memory, restarts, throttling.
+        metric: one of cpu, memory, restarts, throttling, latency, errors.
         range_minutes: time window, 5–1440 (default 60).
     """
     try:
@@ -81,7 +106,8 @@ async def pod_metrics(namespace: str, pod: str, metric: Metric, range_minutes: i
             raise ToolInputError(f"Invalid pod name or prefix: {pod!r}.")
         if metric not in QUERIES:
             raise ToolInputError(
-                f"Unknown metric {metric!r}. Use cpu, memory, restarts or throttling."
+                f"Unknown metric {metric!r}. "
+                "Use cpu, memory, restarts, throttling, latency or errors."
             )
         minutes = clamp(range_minutes, 5, 1440)
         step = max(15, minutes * 60 // 60)

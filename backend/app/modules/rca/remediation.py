@@ -149,6 +149,19 @@ def _fixes_for(ev: dict[str, Any]) -> list[Fix]:
                 "Create the missing ConfigMap/Secret or key the container references.",
             )
         )
+    elif etype == "CpuThrottling":
+        out.append(Fix(f"advice:{eid}", eid, "advice",
+                       f"Container {attrs.get('container', '?')} in {name} is CPU-throttled "
+                       f"({attrs.get('peak', 0):.0%} of periods at the peak): raise its CPU limit "
+                       "or find what is using the CPU."))  # fmt: skip
+    elif etype in ("LatencySpike", "ErrorRateSpike"):
+        # A request anomaly that is itself the root: nothing in Kubernetes explains it
+        # (a network fault, a slow or failing dependency outside the cluster, the code).
+        what = "slower" if etype == "LatencySpike" else "failing more"
+        out.append(Fix(f"advice:{eid}", eid, "advice",
+                       f"{name} became {what} with no Kubernetes event behind it: check its "
+                       "network path and the dependencies it calls (traces), then its own "
+                       "logs."))  # fmt: skip
     return out
 
 

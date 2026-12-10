@@ -947,7 +947,12 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
 - Công cụ `pod_metrics` (chat và báo cáo RCA, `tools/builtin/metrics.py`): CPU và throttling tính trên `rate[1m]` thay vì
   `[5m]`. Ở s03 (stress CPU `orders`, mới 3 phút), công cụ báo 335m/500m trong khi container bị throttle 100%, và báo cáo
   AI nghi ngờ chính bằng chứng throttling đúng.
-579 test qua.
+- `pod_metrics` thêm `latency` (p95 request pod phục vụ, Beyla) và `errors` (tỉ lệ 5xx): ở s04 (trễ mạng `orders`) báo cáo
+  AI không có cách kiểm chứng một nguyên nhân về độ trễ và trả lời "unclear". `ranking`: hoà điểm và cùng thời điểm thì
+  sự kiện lệch nhiều hơn (value − baseline) đứng trước (s04: `orders` +2,4 s và `shipping` +0,07 s cùng mẫu).
+  `remediation`: lời khuyên cho `CpuThrottling` (nâng CPU limit) và cho `LatencySpike`/`ErrorRateSpike` là nguyên nhân gốc
+  (xem đường mạng, dịch vụ phụ thuộc, log).
+581 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
