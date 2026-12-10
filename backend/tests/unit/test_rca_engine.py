@@ -206,6 +206,22 @@ def test_errors_of_a_dependency_explain_the_callers_errors():
     assert any(e.rule == "errors-callee-errors" for e in graph.edges)
 
 
+def test_a_cause_that_was_over_before_the_effect_does_not_explain_it():
+    """Chaos Mesh s02 on lab1: the CPU stress of the case before ended at 11:27, a network
+    delay slowed carts from 11:32. The old throttling must not claim the slowdown."""
+    f = Found()
+    f.add("CpuThrottling", POD, at(0), "throttled", end=at(0.5))
+    f.add("LatencySpike", API, at(5), "api slow")
+    graph, hyps, _ = analyse(f)
+    assert hyps[0].event_id == f"LatencySpike:{API.key}"
+    assert not graph.edges
+    still = Found()
+    still.add("CpuThrottling", POD, at(0), "throttled")  # no end: still throttled
+    still.add("LatencySpike", API, at(5), "api slow")
+    _, hyps, _ = analyse(still)
+    assert hyps[0].event_id == f"CpuThrottling:{POD.key}"
+
+
 def test_root_causes_leave_out_events_the_graph_explains():
     """The latency a throttle caused belongs to the throttle's chain, not to the list."""
     f = Found()

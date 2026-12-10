@@ -401,6 +401,15 @@ def test_configmap_edit_and_executed_approval():
 # --- telemetry helpers ----------------------------------------------------------------
 
 
+def test_ended_at_marks_a_state_that_is_over():
+    from app.modules.rca.detectors import ended_at
+
+    over = [(0.0, 0.1), (60.0, 0.9), (120.0, 0.8), (180.0, 0.1)]
+    assert ended_at(over, 0.25) == datetime.fromtimestamp(120, UTC)
+    assert ended_at(over[:3], 0.25) is None  # still above the line at the last sample
+    assert ended_at([(0.0, 0.1)], 0.25) is None
+
+
 def test_spike_needs_a_clear_jump_over_baseline():
     flat = [(float(i), 2.0) for i in range(20)]
     assert spike(flat) is None

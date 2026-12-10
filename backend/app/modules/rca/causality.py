@@ -80,6 +80,10 @@ def edge_weight(
             return None  # the "cause" came after the effect
         if lag > rule.max_lag.total_seconds():
             return None  # too long ago to be related
+        if cause.end is not None and effect.start - cause.end > SLACK:
+            # Over before the effect began: CPU throttling that stopped five minutes
+            # earlier does not explain a slowdown now (Chaos Mesh s02 on lab1).
+            return None
     if rule.when is not None and not rule.when(cause, effect):
         return None
     # × what feedback taught about this rule (learning.py; 1.0 without feedback).

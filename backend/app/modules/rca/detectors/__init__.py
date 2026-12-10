@@ -107,18 +107,21 @@ class Found:
         *,
         severity: Severity = "warning",
         evidence: Sequence[tuple[str, str, datetime | None]] = (),
+        end: datetime | None = None,
         **attrs: Any,
     ) -> Event:
+        """`end`: when the state was last seen, for one that is over; None = still on."""
         if type_ not in EVENT_TYPES:
             raise ValueError(f"Unknown event type {type_!r}")
         event_id = f"{type_}:{entity.key}"
         ev = self.events.get(event_id)
         if ev is None:
-            ev = Event(event_id, type_, entity, at, summary, severity, attrs=dict(attrs))
+            ev = Event(event_id, type_, entity, at, summary, severity, end=end, attrs=dict(attrs))
             self.events[event_id] = ev
         else:
             if at < ev.start:
                 ev.start = at
+            ev.end = None if ev.end is None or end is None else max(ev.end, end)
             ev.attrs.update({k: v for k, v in attrs.items() if v is not None})
         seen = {e.text for e in ev.evidence}
         for source, text, when in evidence:
@@ -184,6 +187,15 @@ def series_values(series: dict[str, Any]) -> list[tuple[float, float]]:
 
 def first_at_or_above(points: Sequence[tuple[float, float]], threshold: float) -> int | None:
     return next((i for i, (_, v) in enumerate(points) if v >= threshold), None)
+
+
+def ended_at(points: Sequence[tuple[float, float]], threshold: float) -> datetime | None:
+    """When a series last stood at or above `threshold`, if it then fell below; None
+    while its latest sample is still there (the state is not over)."""
+    last = next((i for i in range(len(points) - 1, -1, -1) if points[i][1] >= threshold), None)
+    if last is None or last == len(points) - 1:
+        return None
+    return from_unix(points[last][0])
 
 
 def spike(
@@ -278,6 +290,7 @@ __all__ = [
     "Context",
     "Detector",
     "Found",
+    "ended_at",
     "first_at_or_above",
     "from_unix",
     "hhmm",

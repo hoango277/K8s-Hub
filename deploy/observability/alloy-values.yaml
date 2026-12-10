@@ -30,6 +30,12 @@
 # covered without editing this file. The exclude list stays: the cluster's own
 # plumbing, and the observability stack — Beyla watching Tempo, Loki and
 # Prometheus would measure the traffic it sends them.
+#
+# Revision 10 (10/12/2026): Beyla is scraped every 10 s instead of Alloy's default
+# 60 s, like cAdvisor (kubelet ServiceMonitor). At 60 s a 3–5 minute fault gave the
+# RCA 3–5 latency points; at 10 s it reads rate(...[1m]) instead of [2m] and reacts a
+# minute sooner. Cost: ~720 more histogram series samples every 10 s (about +10% of
+# Prometheus's 2,500 samples/s).
 
 alloy:
   storagePath: /var/lib/alloy/data
@@ -143,8 +149,10 @@ alloy:
       }
 
       prometheus.scrape "beyla" {
-        targets      = beyla.ebpf.default.targets
-        honor_labels = true
+        targets         = beyla.ebpf.default.targets
+        honor_labels    = true
+        scrape_interval = "10s"
+        scrape_timeout  = "5s"
         forward_to   = [prometheus.remote_write.kps.receiver]
       }
 

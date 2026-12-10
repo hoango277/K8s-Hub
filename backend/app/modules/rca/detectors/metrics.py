@@ -26,6 +26,7 @@ from app.modules.rca.detectors import (
     Context,
     Found,
     change_point,
+    ended_at,
     first_at_or_above,
     from_unix,
     hhmm,
@@ -56,23 +57,27 @@ _MEMORY = (
     f" / on {_BY} max by {_BY} "
     '(kube_pod_container_resource_limits{namespace=~"{ns}", resource="memory"})'
 )
+# Rate windows: 1 minute. cAdvisor is scraped every 10 s and Beyla every 10 s (Alloy,
+# deploy/observability/alloy-values.yaml), so a minute holds 6 samples. Longer windows
+# keep a state alive after it ended: with 5 minutes, the CPU stress of one Chaos Mesh
+# case still showed as throttling when the next case's network delay began.
 _THROTTLE = (
-    f"sum by {_BY} (rate(container_cpu_cfs_throttled_periods_total{{{_SEL}}}[5m]))"
-    f" / sum by {_BY} (rate(container_cpu_cfs_periods_total{{{_SEL}}}[5m]))"
+    f"sum by {_BY} (rate(container_cpu_cfs_throttled_periods_total{{{_SEL}}}[1m]))"
+    f" / sum by {_BY} (rate(container_cpu_cfs_periods_total{{{_SEL}}}[1m]))"
 )
 _BEYLA = 'http_server_request_duration_seconds{suffix}{{k8s_namespace_name=~"{ns}"{extra}}}'
 _WL = "(k8s_namespace_name, k8s_deployment_name)"
 _ERRORS = (
     f"sum by {_WL} (rate("
     + _BEYLA.format(suffix="_count", ns="{ns}", extra=', http_response_status_code=~"5.."')
-    + f"[2m])) / sum by {_WL} (rate("
+    + f"[1m])) / sum by {_WL} (rate("
     + _BEYLA.format(suffix="_count", ns="{ns}", extra="")
-    + "[2m]))"
+    + "[1m]))"
 )
 _LATENCY = (
     "histogram_quantile(0.95, sum by (k8s_namespace_name, k8s_deployment_name, le) (rate("
     + _BEYLA.format(suffix="_bucket", ns="{ns}", extra="")
-    + "[2m])))"
+    + "[1m])))"
 )
 
 
@@ -109,7 +114,8 @@ async def _resources(ctx: Context, found: Found) -> None:
                     type_, pod, at, f"{container}: {label} reached {peak:.0%}",
                     evidence=[("prometheus", f"{pod_name}/{container}: {label} first ≥ "
                                f"{line:.0%} at {hhmm(at)}, peak {peak:.0%}", at)],
-                    container=container, peak=round(peak, 3),
+                    # Over before the window ends? Then it can't explain what starts later.
+                    end=ended_at(points, line), container=container, peak=round(peak, 3),
                 )  # fmt: skip
             elif type_ == "MemoryNearLimit":
                 _leak(found, pod, container, points)

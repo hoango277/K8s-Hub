@@ -927,6 +927,16 @@ bằng Chaos Mesh, kho `K8s-Hub-docs/danh-gia-chaos/`) lộ ra ba chỗ yếu, �
 Test mới trong `test_rca_engine.py` và `test_rca_detectors.py`; toàn bộ 561 test qua. Cùng commit: ngắt các dòng
 quá 100 ký tự trong mã bảo mật của PR #12 để `ruff check app/` của CI qua (không đổi hành vi).
 
+**Sửa sau lần chạy lại thứ hai (10/12/2026, kịch bản s02 — trễ mạng trên `carts`):** `CpuThrottling(carts)` còn sót
+từ stress CPU của s01 được nối với độ trễ do trễ mạng gây ra 5 phút sau, nên nguyên nhân bị gán sai loại.
+- `detectors/metrics.py`: `MemoryNearLimit` và `CpuThrottling` ghi `end` (mẫu cuối còn trên ngưỡng, khi chuỗi đã
+  xuống dưới trước cuối cửa sổ; còn trên ngưỡng thì để trống). Hàm `ended_at` ở `detectors/__init__.py`;
+  `Found.add` nhận `end` (gộp: còn đang diễn ra thắng).
+- `causality.edge_weight`: nguyên nhân đã kết thúc quá `SLACK` (3 phút) trước khi hậu quả bắt đầu thì không nối.
+- Cửa sổ `rate` của throttling 5 phút → 1 phút (với 5 phút, throttling còn "vọng" 5 phút sau khi stress dừng), của
+  Beyla 2 phút → 1 phút (trong `detectors/metrics.py` và `baro.py`), vì Beyla nay được lấy mẫu mỗi 10 giây (mục 5).
+576 test qua.
+
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
 toán đã công bố, chạy bằng mã của tác giả:
@@ -1249,6 +1259,10 @@ vào Prometheus qua remote write) và trace (đẩy vào Tempo). K8s-Hub và RCA
 - Sau đó người dùng bật `loki.source.kubernetes_events` với `job_name = "kubernetes-events"`: Loki có
   lịch sử Kubernetes events (logfmt) cho RCA. `deploy/observability/alloy-values.yaml` đã đổi theo
   tên job này.
+- **Beyla lấy mẫu mỗi 10 giây** (10/12/2026, Helm revision 10): `prometheus.scrape "beyla"` đặt
+  `scrape_interval = "10s"` (trước đó mặc định 60 giây của Alloy), bằng cAdvisor (ServiceMonitor kubelet
+  10 giây). Chỉ đổi ConfigMap; config-reloader nạp lại sau ~1 phút (đã kiểm: 6 mẫu/phút mỗi chuỗi). Lý do: lỗi
+  3–5 phút trong bộ đánh giá Chaos Mesh chỉ cho RCA 3–5 điểm độ trễ; nay truy vấn RCA dùng `rate(...[1m])`.
 - **Beyla đo mọi namespace** (06/12/2026, Helm revision 9): trước đó `instrument` chỉ có
   `{langfuse,rca-lab}` (đã đối chiếu: bản trên cụm khớp file), và sau khi Langfuse chuyển lên Langfuse
   Cloud (~30/11) Beyla gắn **0 tiến trình** — RCA không có tỉ lệ 5xx, độ trễ, trace hay cạnh gọi từ

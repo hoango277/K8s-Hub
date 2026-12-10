@@ -38,10 +38,10 @@ QUERIES = {  # per pod (cAdvisor) or per Deployment (Beyla); pods are summed per
     "cpu": f"sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{{{_POD}}}[1m]))",
     "mem": f"sum by (namespace, pod) (container_memory_working_set_bytes{{{_POD}}})",
     "latency-90": (
-        f"histogram_quantile(0.9, sum by ({_WL}, le) (rate({_HTTP}_bucket{{{_APP}}}[2m])))"
+        f"histogram_quantile(0.9, sum by ({_WL}, le) (rate({_HTTP}_bucket{{{_APP}}}[1m])))"
     ),
     "error": (
-        f'sum by ({_WL}) (rate({_HTTP}_count{{{_APP}, http_response_status_code=~"5.."}}[2m]))'
+        f'sum by ({_WL}) (rate({_HTTP}_count{{{_APP}, http_response_status_code=~"5.."}}[1m]))'
     ),
 }
 SIGNAL_TEXT = {
