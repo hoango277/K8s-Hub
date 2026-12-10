@@ -486,6 +486,7 @@ def test_validator_repairs_prefixed_ids_and_fix_lines_and_keeps_steps_per_cause(
     fix = remediation.Fix(f"rollback:{eid}:worker", eid, "set_image", "Roll back netbox-worker", {})
     draft = report.Draft(
         summary="s",
+        root_cause_rank=1,
         verdicts=[
             report.Verdict(
                 rank=1,
@@ -503,6 +504,17 @@ def test_validator_repairs_prefixed_ids_and_fix_lines_and_keeps_steps_per_cause(
     assert out["verdicts"][0]["next_steps"] == ["Diff revision 12 and 13", "a", "b"]
     assert out["fix"]["id"] == fix.id
     assert notes == []
+
+
+def test_the_only_confirmed_cause_is_the_root_when_none_is_named():
+    one = report.Draft(summary="s", verdicts=[
+        report.Verdict(rank=1, status="confirmed"), report.Verdict(rank=2, status="unclear")])  # fmt: skip
+    out, notes = report.validate(one, ranks={1, 2}, evidence_ids=set(), fixes={})
+    assert out["root_cause_rank"] == 1 and len(notes) == 1
+    two = report.Draft(summary="s", verdicts=[
+        report.Verdict(rank=1, status="confirmed"), report.Verdict(rank=2, status="confirmed")])  # fmt: skip
+    out, _ = report.validate(two, ranks={1, 2}, evidence_ids=set(), fixes={})
+    assert out["root_cause_rank"] is None
 
 
 def test_fix_named_by_its_action_only_when_unambiguous():

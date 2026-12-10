@@ -357,6 +357,12 @@ def validate(
     if root is not None and (root not in ranks or root in refuted):
         notes.append(f"Root cause rank {root} was not valid (unknown or refuted); cleared.")
         root = None
+    confirmed = [v["rank"] for v in verdicts if v["status"] == "confirmed"]
+    if draft.root_cause_rank is None and len(confirmed) == 1:
+        # "null if none is supported", yet one is: seen with gpt-oss on a memory stress with
+        # no symptom, which confirmed the only cause and left the root empty.
+        root = confirmed[0]
+        notes.append(f"No root cause rank given; took rank {root}, the only confirmed cause.")
 
     fix = None
     if draft.fix_id:
