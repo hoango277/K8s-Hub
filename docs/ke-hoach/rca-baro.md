@@ -11,7 +11,7 @@ phải công thức tự đặt.
 | 1 | Tầng 1: `modules/rca/baro.py` dựng dữ liệu từ Prometheus + Loki, gọi BOCPD (`fse-baro`) và `mmbaro` (`RCAEval`) | mã + test xong (10/12/2026) |
 | 2 | Ghép tầng 1 với đồ thị: thứ tự dịch vụ theo BARO, giải thích bằng nút gốc của đồ thị; sự kiện `MetricAnomaly` khi đồ thị không có gì | mã + test xong (10/12/2026) |
 | 3 | Trang chẩn đoán hiện bảng xếp hạng BARO và bước tiến trình `baro` | mã xong (10/12/2026) |
-| 4 | Build, triển khai lab1, chạy 18 kịch bản Chaos Mesh trên bản mới | chưa (chờ merge nhánh `rca-baro`) |
+| 4 | Build, triển khai lab1, chạy 18 kịch bản Chaos Mesh trên bản mới | xong (10–11/12/2026): nhánh merge (PR #14), sửa qua nhiều lần chạy (xem `hien-trang-codebase.md`), lần chạy cuối trên `b6ca0aa` (`K8s-Hub-docs/danh-gia-chaos/results/20261210-final5.*`): 15 lỗi đơn, dịch vụ bị lỗi hạng 1 ở 14/15, trong 3 kết quả đầu ở 15/15; BARO dùng riêng hạng 1 ở 6/15 (lượt front-end) |
 
 ## Ba tầng
 
