@@ -40,6 +40,11 @@ langchain-openai>=1.0,<2
 mcp>=2.2
 # RCA: groups error log lines into templates ("connection refused to <*>"), app/modules/rca/detectors/logs.py
 drain3>=0.9.11
+# RCA layer 1, which service is faulty (app/modules/rca/baro.py): BARO, FSE 2024, by its
+# authors (bocpd), and Multi-source BARO from RCAEval, WWW 2025 (mmbaro, log_series). Exact
+# versions: the ranking IS their code, so an upgrade changes results and needs re-evaluation.
+fse-baro==0.2.2
+RCAEval==1.12.3
 
 # --- Kubernetes / observability data sources ---
 kubernetes-asyncio>=31.1.0

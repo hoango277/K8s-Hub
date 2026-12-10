@@ -269,6 +269,17 @@ function Why({
                   <p className="flex items-center gap-1.5 py-0.5 pl-1 text-xs text-[var(--muted-foreground)]">
                     <ArrowDown aria-hidden className="size-3.5 shrink-0" />
                     <span>{edge.why}</span>
+                    {edge.doc && (
+                      <a
+                        href={edge.doc}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 rounded-sm underline underline-offset-2 outline-none hover:text-[var(--foreground)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                        aria-label={`Documentation for rule ${edge.rule}`}
+                      >
+                        {docLabel(edge.doc)}
+                      </a>
+                    )}
                   </p>
                 )}
                 <p>
@@ -365,4 +376,13 @@ function Feedback({
       )}
     </div>
   );
+}
+
+/** "Kubernetes docs" / "Groot paper": which kind of source backs a causal rule. */
+function docLabel(url: string): string {
+  if (url.startsWith("https://kubernetes.io/")) return "Kubernetes docs";
+  if (url.includes("doi.org/")) return "Groot paper";
+  if (url.includes("argo-cd")) return "Argo CD docs";
+  if (url.includes("helm.sh")) return "Helm docs";
+  return "Source";
 }

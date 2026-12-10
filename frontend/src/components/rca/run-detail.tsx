@@ -10,7 +10,7 @@ import { EventDetails } from "@/components/rca/event-details";
 import { Dependencies } from "@/components/rca/dependencies";
 import { Hypotheses } from "@/components/rca/hypotheses";
 import { ReportPanel } from "@/components/rca/report-panel";
-import { Fold, PendingIcon, RunStatus, StepIcon, TRIGGER, targetLabel, windowLabel } from "@/components/rca/shared";
+import { Fold, PendingIcon, RunStatus, StepIcon, TRIGGER, clock, targetLabel, windowLabel } from "@/components/rca/shared";
 import { Timeline } from "@/components/rca/timeline";
 import { ErrorPanel, LoadingRow, errorMessage } from "@/components/skills/shared";
 import { BackLink } from "@/components/ui/back-link";
@@ -24,7 +24,7 @@ import { isActive, useRcaRun, useStartRca } from "@/hooks/use-rca";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api";
 import { hasRole } from "@/lib/roles";
-import type { RcaRun } from "@/types/rca";
+import type { RcaRun, RcaServiceRanking } from "@/types/rca";
 
 // Shown greyed out until the backend reports them, so progress reads as a checklist.
 // The keys are the ones backend/app/modules/rca/pipeline.py passes to on_step(), in
@@ -34,6 +34,9 @@ const STEPS = [
   { key: "snapshot", label: "Read the cluster" },
   { key: "dependencies", label: "Find which services call which" },
   { key: "events", label: "Collect Kubernetes events" },
+  // Only for a namespace diagnosis (a whole-cluster one has no single application to
+  // rank), so it is listed once the backend reports it.
+  { key: "baro", label: "Rank services with Multi-source BARO", optional: true },
   { key: "detect", label: "Look for anomalies in state, changes, metrics, logs and traces" },
   { key: "graph", label: "Link events with causal rules" },
   { key: "rank", label: "Rank root-cause candidates" },
@@ -201,7 +204,10 @@ function Loaded({ run }: { run: RcaRun }) {
                   Likely root causes
                 </h2>
                 <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-                  Ranked by causal rules. Select one to trace it in the graph. Fixes go to approval first.
+                  {graph?.baro?.services.length
+                    ? "Services in the order Multi-source BARO ranked them, each explained by causal rules."
+                    : "Ranked by causal rules."}{" "}
+                  Select one to trace it in the graph. Fixes go to approval first.
                 </p>
                 <Hypotheses
                   hypotheses={hyps}
@@ -292,6 +298,13 @@ function Loaded({ run }: { run: RcaRun }) {
                 </div>
               </Fold>
             )}
+            {graph?.baro && (
+              <Fold summary="Which services moved most (Multi-source BARO)">
+                <div className="pb-3">
+                  <ServiceRanking ranking={graph.baro} />
+                </div>
+              </Fold>
+            )}
             {graph?.namespaces && (
               <Fold summary="What was analysed (namespaces and who calls whom)">
                 <div className="pb-3">
@@ -306,12 +319,49 @@ function Loaded({ run }: { run: RcaRun }) {
   );
 }
 
+/** Layer 1 of the diagnosis: services ranked by how far their metrics and logs moved from normal. */
+function ServiceRanking({ ranking }: { ranking: RcaServiceRanking }) {
+  if (!ranking.services.length) {
+    return <p className="text-sm text-[var(--muted-foreground)]">{ranking.note || "No service stood out."}</p>;
+  }
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-xs text-[var(--muted-foreground)]">
+        Anomaly from {ranking.anomaly_at ? clock(ranking.anomaly_at) : "?"} (change point in latency and errors);{" "}
+        {ranking.columns.metrics ?? 0} metric and {ranking.columns.logs ?? 0} log-template series compared with
+        their normal level. BARO (FSE 2024), run with its authors&apos; code.
+      </p>
+      <ol className="space-y-1.5">
+        {ranking.services.map((s) => (
+          <li key={s.rank} className="flex gap-2">
+            <span className="w-5 shrink-0 text-right tabular-nums text-[var(--muted-foreground)]">{s.rank}.</span>
+            <span className="min-w-0">
+              <span className="font-mono">
+                {s.namespace}/{s.name}
+              </span>
+              <span className="text-[var(--muted-foreground)]"> — {s.signal}</span>
+              {s.template && (
+                <span className="block truncate font-mono text-xs text-[var(--muted-foreground)]" title={s.template}>
+                  {s.template}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function Progress({ run }: { run: RcaRun }) {
   const reported = new Map(run.steps.map((s) => [s.key, s]));
   // A step this page doesn't know (the periodic scan's, or a new one) is still shown,
   // after the known ones: hiding it would hide where a failed run stopped.
   const known = new Set(STEPS.map((s) => s.key));
-  const rows = [...STEPS, ...run.steps.filter((s) => !known.has(s.key))];
+  const rows = [
+    ...STEPS.filter((s) => !s.optional || reported.has(s.key)),
+    ...run.steps.filter((s) => !known.has(s.key)),
+  ];
   return (
     <ol aria-label="Progress" aria-live="polite" className="space-y-2 rounded-lg border bg-[var(--card)] p-4">
       {rows.map((step) => {

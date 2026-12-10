@@ -70,7 +70,9 @@ VERIFY_TOOLS = (
 SYSTEM_PROMPT = """You are the root-cause analysis step of K8s-Hub, a Kubernetes operations tool.
 
 A deterministic engine has already detected events on the cluster, linked them with causal rules
-and ranked root-cause candidates. Your job:
+and ranked root-cause candidates. When SERVICE RANKING is present, Multi-source BARO (a published
+algorithm) ranked the services by how far their metrics and logs moved from normal, and the
+hypotheses follow that order, each explained by a causal chain where one exists. Your job:
 1. Check the top hypotheses. You may call read-only tools to confirm or refute them; you have a
    strict budget of {budget} tool calls in total, so only call a tool when it can change a verdict.
    Stay in these namespaces: {namespace}.
@@ -171,6 +173,17 @@ def build_context(run: RcaRun, hyps: list[RcaHypothesis], fixes: list[remediatio
     ]
     if run.target_name:
         parts.append(f"TARGET: {run.target_kind} {run.target_name}")
+    baro = graph.get("baro") or {}
+    if baro.get("services"):
+        # Names and fixed signal text only; a log template is cluster data and
+        # reaches the model as wrapped evidence (baro.combine), never here.
+        parts.append(
+            f"\nSERVICE RANKING (Multi-source BARO, anomaly from {baro.get('anomaly_at')}):"
+        )
+        parts += [
+            f"{s['rank']}. {s['namespace']}/{s['name']}: {s['signal']} ({s['column']})"
+            for s in baro["services"]
+        ]
 
     parts.append("\nHYPOTHESES (ranked by the engine):")
     cited: list[str] = []

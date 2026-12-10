@@ -312,6 +312,13 @@ class Settings(BaseSettings):
             "minutes to hours before the symptom they cause"
         ),
     )
+    RCA_BARO_ENABLED: bool = Field(
+        default=True,
+        description=(
+            "Rank the services of the diagnosed namespace with Multi-source BARO "
+            "(metrics and logs) before the causal graph explains them"
+        ),
+    )
     RCA_LLM_TOOL_BUDGET: int = Field(
         default=4,
         ge=0,

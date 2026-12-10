@@ -177,7 +177,9 @@ def build(
                         queue.append((cause, depth + 1))
                     seen_edges.add((cause.id, effect.id))
                     graph.edges.append(
-                        CausalEdge(cause.id, effect.id, rule.id, round(weight, 4), rule.why)
+                        CausalEdge(
+                            cause.id, effect.id, rule.id, round(weight, 4), rule.why, rule.doc
+                        )
                     )
     if graph.truncated:
         warnings.append(f"The causal graph was cut at {MAX_NODES} events.")

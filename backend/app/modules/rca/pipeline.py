@@ -1,7 +1,14 @@
 """One RCA run, end to end.
 
     snapshot → topology → event history → detectors → causal graph → ranking
+                                    └ Multi-source BARO (baro.py) ┘
     (→ optional LLM verification + report, report.py)
+
+Three layers: BARO says WHICH SERVICE (a published algorithm, the authors' code),
+the causal graph says WHAT HAPPENED to it in Kubernetes terms, the LLM checks the
+result and writes the report. BARO runs beside the detectors (it reads raw metrics
+and logs, not events) and only for a namespace diagnosis: across a whole cluster
+there is no one application whose services it could rank.
 
 `analyze()` is the deterministic part: no database, no LLM, a few seconds.
 `execute_run()` wraps it for a stored run (`rca_runs`): it records each step
@@ -31,7 +38,8 @@ from app.core.telemetry import record_rca_run
 from app.db.models.approval import Approval
 from app.db.models.rca import RcaHypothesis, RcaRun
 from app.db.session import get_sessionmaker
-from app.modules.rca import causality, events_store, learning, ranking, snapshot, topology
+from app.modules.rca import baro, causality, events_store, learning, ranking, snapshot, topology
+from app.modules.rca.baro import ServiceRanking
 from app.modules.rca.causality import CausalGraph
 from app.modules.rca.detectors import (
     Context,
@@ -71,6 +79,7 @@ class Analysis:
     # Namespaces actually analysed (focus + its dependencies); None = all.
     scope: list[str] | None = None
     dependencies: list[dict[str, Any]] = field(default_factory=list)
+    services: ServiceRanking | None = None  # BARO's ranking; None = not run
 
     def event(self, event_id: str) -> Event | None:
         return self.graph.events.get(event_id) or next(
@@ -89,6 +98,7 @@ class Analysis:
             "seeds": self.graph.seeds,
             "namespaces": self.scope if self.scope is not None else [CLUSTER],
             "dependencies": self.dependencies[:MAX_STORED_DEPENDENCIES],
+            "baro": self.services.to_json() if self.services else None,
         }
 
 
@@ -141,6 +151,17 @@ async def _noop(_key: str, _label: str, _status: str) -> None:
 
 def _focus(namespace: str | None) -> str | None:
     return None if namespace in (None, "", CLUSTER) else namespace
+
+
+async def _rank_services(
+    topo: topology.Topology, namespaces: set[str], start: datetime, end: datetime
+) -> tuple[ServiceRanking | None, list[str]]:
+    """BARO, never failing the diagnosis: without it the graph ranks alone."""
+    try:
+        return await baro.rank_services(topo, namespaces, start, end)
+    except Exception as exc:
+        logger.exception("BARO failed")
+        return None, [f"Multi-source BARO could not rank the services: {exc}"[:300]]
 
 
 async def _detect(ctx: Context, found: Found) -> None:
@@ -215,6 +236,10 @@ async def analyze(
     ctx = Context(snap, topo, kevents, start, end, approvals=approvals, warnings=warnings,
                   namespaces=scope)  # fmt: skip
     found = Found()
+    baro_task = None
+    if focus and get_settings().RCA_BARO_ENABLED:
+        await on_step("baro", "Ranking services with Multi-source BARO", "running")
+        baro_task = asyncio.create_task(_rank_services(topo, scope or {focus}, start, end))
     await on_step(
         "detect", "Looking for anomalies in state, changes, metrics, logs, traces", "running"
     )
@@ -248,8 +273,20 @@ async def analyze(
         "graph", f"Linked {len(graph.events)} events with {len(graph.edges)} edges", "done"
     )
 
+    services: ServiceRanking | None = None
+    if baro_task is not None:
+        services, baro_warnings = await baro_task
+        ctx.warnings += baro_warnings
+        await on_step("baro", _baro_label(services), "done")
+
     await on_step("rank", "Ranking root-cause candidates", "running")
-    hypotheses = ranking.rank(graph, weights=weights)
+    # Every graph root, best first: BARO's services pick from all of them.
+    candidates = ranking.rank(graph, k=max(len(graph.events), 1), weights=weights)
+    if services is not None and services.services:
+        hypotheses = baro.combine(services, candidates, graph, topo, found, ranking.TOP_K)
+        events = found.all()  # with the MetricAnomaly events combine may add
+    else:
+        hypotheses = candidates[: ranking.TOP_K]
     await on_step("rank", f"Ranked {len(hypotheses)} candidates", "done")
 
     deps = [
@@ -262,7 +299,16 @@ async def analyze(
         warnings=[*ctx.warnings, *graph_warnings],
         scope=sorted(scope) if scope is not None else None,
         dependencies=deps,
+        services=services,
     )  # fmt: skip
+
+
+def _baro_label(services: ServiceRanking | None) -> str:
+    if services is None:
+        return "Multi-source BARO failed; ranking with the causal graph alone"
+    if not services.services:
+        return services.note or "Multi-source BARO ranked no service"
+    return "Multi-source BARO ranked " + ", ".join(s.name for s in services.services[:3])
 
 
 # --- stored runs ----------------------------------------------------------------------

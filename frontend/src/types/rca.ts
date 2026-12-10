@@ -55,6 +55,8 @@ export interface RcaEdge {
   rule: string;
   weight: number;
   why: string;
+  /** Where the rule's behaviour is documented (Kubernetes docs, or the Groot paper). Absent on older runs. */
+  doc?: string;
 }
 
 export type DependencySource = "config" | "metric" | "trace" | "log" | "annotation";
@@ -73,6 +75,29 @@ export interface RcaGraph {
   /** Namespaces analysed (focus + dependencies); ["*"] = the whole cluster. Older runs lack it. */
   namespaces?: string[];
   dependencies?: RcaDependency[];
+  /** Layer 1 — which service: Multi-source BARO's ranking. null = not run (whole-cluster run, or turned off); older runs lack it. */
+  baro?: RcaServiceRanking | null;
+}
+
+export interface RcaRankedService {
+  rank: number;
+  namespace: string;
+  name: string;
+  /** Its highest-ranked series, e.g. "sock-shop/carts_cpu" or "sock-shop/orders_7" (a log template). */
+  column: string;
+  signal: string;
+  /** Drain3 template of a log series (cluster data: render as text only). */
+  template: string;
+}
+
+export interface RcaServiceRanking {
+  method: string;
+  /** Start of the anomaly (BOCPD change point); null = no anomaly found. */
+  anomaly_at: string | null;
+  services: RcaRankedService[];
+  columns: { metrics?: number; logs?: number };
+  /** Why nothing is ranked, when nothing is. */
+  note: string;
 }
 
 /** A skill suggested for a cause: its SKILL.md lists one of the chain's event types. */

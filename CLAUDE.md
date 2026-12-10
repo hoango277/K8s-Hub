@@ -273,6 +273,11 @@ Ba vai trò: `admin` (toàn quyền), `engineer` (sau này thêm/sửa/xoá skil
 
 Kế hoạch đầy đủ: `docs/ke-hoach/rca-groot.md`. Những điểm không được làm trái:
 
+- **Ba tầng** (10/12/2026, `docs/ke-hoach/rca-baro.md`): Multi-source BARO (`baro.py`) xếp hạng **dịch vụ** bằng
+  **mã của tác giả** (`fse-baro`, `RCAEval`, ghim cứng) — chỉ dựng đầu vào, không viết lại hay "cải tiến" thuật
+  toán trong repo này; đồ thị sự kiện giải thích **chuyện gì xảy ra** trong Kubernetes; LLM kiểm chứng. Mỗi luật
+  phải có nguồn trong `rules.REFERENCES` (tài liệu Kubernetes đã mở kiểm, hoặc Groot cho lỗi lan theo lời gọi):
+  thêm luật là thêm nguồn, không thì import lỗi.
 - **LLM không bao giờ nhận log/metric/trace thô.** Detector biến dữ liệu thành *sự kiện* có bằng
   chứng ≤ 300 ký tự; luật nối sự kiện; xếp hạng tất định; LLM chỉ kiểm chứng top-k và viết báo cáo
   trong ngân sách tool cố định.

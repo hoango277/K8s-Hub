@@ -18,7 +18,7 @@ from langchain_core.messages import AIMessage
 from app.modules.rca import causality, ranking, remediation, report, topology
 from app.modules.rca.detectors import Found
 from app.modules.rca.model import Entity
-from app.modules.rca.rules import RULES
+from app.modules.rca.rules import REFERENCES, RULES
 from app.modules.rca.snapshot import Snapshot
 
 NS = "shop"
@@ -110,6 +110,17 @@ def test_rules_are_valid_and_unique():
 
 
 # --- graph -----------------------------------------------------------------------------
+
+
+def test_every_rule_cites_where_its_behaviour_is_documented():
+    """The rules are this project's, the behaviour they encode is documented: Kubernetes
+    docs for what Kubernetes does, Groot for what travels along service calls."""
+    assert all(r.doc.startswith("https://") for r in RULES)
+    assert set(REFERENCES) <= {r.id for r in RULES}, "a reference for a rule that is gone"
+    k8s_states = {"ImagePullError", "CrashLoop", "OOMKilled", "Unschedulable", "Evicted"}
+    for r in RULES:
+        if r.effect in k8s_states and r.relation in ("same", "owner", "node", "any_node"):
+            assert r.doc.startswith("https://kubernetes.io/docs/"), r.id
 
 
 def test_bad_rollout_ranks_first_for_image_pull_failure():
