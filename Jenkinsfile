@@ -33,12 +33,13 @@ pipeline {
       // frozen. To move to a maintained fork (chainguard-dev/kaniko,
       // osscontainertools/kaniko), change the `image:` lines only.
       //
-      // Base-image cache: the init container kaniko-warmer puts the base images
-      // of both Dockerfiles into the PVC kaniko-cache (deploy/jenkins/
-      // kaniko-cache-pvc.yaml), skipping those already there; the executors
-      // read them with --cache-dir=/cache instead of pulling from Docker Hub.
-      // Keep its --image list in step with the FROM lines (a missing one is
-      // simply pulled as before). Layer caching stays in the registry.
+      // Download cache: the PVC kaniko-cache (deploy/jenkins/kaniko-cache-pvc.yaml)
+      // keeps pip's and npm's caches for the test containers, so a build does not
+      // download numpy, scipy… and the npm packages again. Image layers are
+      // cached in the registry (--cache-repo). Not kaniko's --cache-dir: it
+      // builds on the base image saved as a tarball, and GHCR rejected the
+      // manifest it then wrote (MANIFEST_INVALID, build #11; the official base
+      // images are OCI).
       yaml '''
 apiVersion: v1
 kind: Pod
@@ -48,20 +49,15 @@ spec:
     - name: kaniko-cache
       persistentVolumeClaim:
         claimName: kaniko-cache
-  initContainers:
-    - name: kaniko-warmer
-      image: gcr.io/kaniko-project/warmer:v1.23.2
-      args: [--cache-dir=/cache, --image=python:3.14-slim, --image=node:22-alpine]
-      volumeMounts:
-        - { name: kaniko-cache, mountPath: /cache }
-      resources:
-        requests: { cpu: 50m, memory: 128Mi }
-        limits: { cpu: 500m, memory: 512Mi }
   containers:
     - name: python
       image: python:3.14-slim
       command: [cat]
       tty: true
+      env:
+        - { name: PIP_CACHE_DIR, value: /cache/pip }
+      volumeMounts:
+        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 512Mi }
         limits: { cpu: "1", memory: 1536Mi }
@@ -69,6 +65,10 @@ spec:
       image: node:22-alpine
       command: [cat]
       tty: true
+      env:
+        - { name: npm_config_cache, value: /cache/npm }
+      volumeMounts:
+        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 512Mi }
         limits: { cpu: "1", memory: 2Gi }
@@ -76,8 +76,6 @@ spec:
       image: gcr.io/kaniko-project/executor:v1.23.2-debug
       command: [/busybox/cat]
       tty: true
-      volumeMounts:
-        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 512Mi }
         limits: { cpu: "1", memory: 2Gi }
@@ -85,8 +83,6 @@ spec:
       image: gcr.io/kaniko-project/executor:v1.23.2-debug
       command: [/busybox/cat]
       tty: true
-      volumeMounts:
-        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 1Gi }
         limits: { cpu: "2", memory: 3Gi }
@@ -109,7 +105,9 @@ spec:
     // Builds of one branch run in commit order, so an older build can never
     // overwrite the tag a newer one already wrote.
     disableConcurrentBuilds()
-    timeout(time: 45, unit: 'MINUTES')
+    // 60: the first build after a dependency change rebuilds the pip layer
+    // (numpy, scipy… of the RCA's BARO layer); build #11 hit 45.
+    timeout(time: 60, unit: 'MINUTES')
     buildDiscarder(logRotator(numToKeepStr: '30'))
   }
 
@@ -278,7 +276,6 @@ def kaniko(String containerName, String component) {
           --destination "$IMAGE_PREFIX/k8s-hub-$COMPONENT:$IMAGE_TAG" \
           --cache=true \
           --cache-repo "$IMAGE_PREFIX/k8s-hub-cache" \
-          --cache-dir=/cache \
           --label "org.opencontainers.image.source=$SOURCE_URL" \
           --label "org.opencontainers.image.revision=$GIT_COMMIT" \
           --snapshot-mode=redo \
