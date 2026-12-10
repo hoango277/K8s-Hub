@@ -31,12 +31,32 @@ pipeline {
       // in parallel (kaniko unpacks the base image into its own filesystem).
       // Google archived kaniko in 06/2025; the image below still works but is
       // frozen. To move to a maintained fork (chainguard-dev/kaniko,
-      // osscontainertools/kaniko), change the two `image:` lines only.
+      // osscontainertools/kaniko), change the `image:` lines only.
+      //
+      // Base-image cache: the init container kaniko-warmer puts the base images
+      // of both Dockerfiles into the PVC kaniko-cache (deploy/jenkins/
+      // kaniko-cache-pvc.yaml), skipping those already there; the executors
+      // read them with --cache-dir=/cache instead of pulling from Docker Hub.
+      // Keep its --image list in step with the FROM lines (a missing one is
+      // simply pulled as before). Layer caching stays in the registry.
       yaml '''
 apiVersion: v1
 kind: Pod
 spec:
   automountServiceAccountToken: false
+  volumes:
+    - name: kaniko-cache
+      persistentVolumeClaim:
+        claimName: kaniko-cache
+  initContainers:
+    - name: kaniko-warmer
+      image: gcr.io/kaniko-project/warmer:v1.23.2
+      args: [--cache-dir=/cache, --image=python:3.14-slim, --image=node:22-alpine]
+      volumeMounts:
+        - { name: kaniko-cache, mountPath: /cache }
+      resources:
+        requests: { cpu: 50m, memory: 128Mi }
+        limits: { cpu: 500m, memory: 512Mi }
   containers:
     - name: python
       image: python:3.14-slim
@@ -56,6 +76,8 @@ spec:
       image: gcr.io/kaniko-project/executor:v1.23.2-debug
       command: [/busybox/cat]
       tty: true
+      volumeMounts:
+        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 512Mi }
         limits: { cpu: "1", memory: 2Gi }
@@ -63,6 +85,8 @@ spec:
       image: gcr.io/kaniko-project/executor:v1.23.2-debug
       command: [/busybox/cat]
       tty: true
+      volumeMounts:
+        - { name: kaniko-cache, mountPath: /cache }
       resources:
         requests: { cpu: 100m, memory: 1Gi }
         limits: { cpu: "2", memory: 3Gi }
@@ -254,6 +278,7 @@ def kaniko(String containerName, String component) {
           --destination "$IMAGE_PREFIX/k8s-hub-$COMPONENT:$IMAGE_TAG" \
           --cache=true \
           --cache-repo "$IMAGE_PREFIX/k8s-hub-cache" \
+          --cache-dir=/cache \
           --label "org.opencontainers.image.source=$SOURCE_URL" \
           --label "org.opencontainers.image.revision=$GIT_COMMIT" \
           --snapshot-mode=redo \

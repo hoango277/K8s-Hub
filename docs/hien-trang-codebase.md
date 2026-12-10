@@ -1273,6 +1273,12 @@ vòng lặp build); quay lại bản cũ = `git revert` commit đổi tag ở re
   `REGISTRY_CREDS`/`GITOPS_CREDS` để tách ra được);
   `disableConcurrentBuilds` để build cũ không ghi đè tag của build mới. Kaniko đã bị Google lưu trữ 06/2025 — image vẫn chạy, để thành
   dòng `image:` dễ đổi sang fork.
+  **Cache image gốc (10/12/2026):** init container `kaniko-warmer` (`gcr.io/kaniko-project/warmer:v1.23.2`) nạp
+  `python:3.14-slim` và `node:22-alpine` vào PVC `kaniko-cache` (namespace `jenkins`, local-path 5Gi,
+  `deploy/jenkins/kaniko-cache-pvc.yaml`, phải `kubectl apply` trước), bỏ qua image đã có; hai executor đọc bằng
+  `--cache-dir=/cache` thay vì kéo từ Docker Hub. Cache layer vẫn ở GHCR (`--cache-repo`). Danh sách `--image` của
+  warmer phải khớp các dòng `FROM`. Build #9 (10/12) mất khoảng 9 phút cho bước build image, bước này giúp phần kéo
+  image gốc; phần giải nén và snapshot trên ổ HDD của lab1 vẫn còn.
 - **Argo CD** (`argocd/` ở repo GitOps): AppProject `k8s-hub` (chỉ repo GitOps, chỉ 2 namespace, tài
   nguyên cấp cụm chỉ Namespace/ClusterRole/ClusterRoleBinding), Application `k8s-hub` (Helm
   `charts/k8s-hub` + `../../environments/lab1/values.yaml`, prune + selfHeal) và `k8s-hub-sandbox`
