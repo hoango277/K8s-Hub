@@ -278,41 +278,43 @@ def combine(
 ) -> list[Hypothesis]:
     """Top `k` causes, in this order:
 
-    1. graph roots that explain BARO's services, in BARO's order: a root explains a
-       service when one of its events lies below the root (BARO may rank the front-end
-       first while CpuThrottling(carts) → … → LatencySpike(front-end) is the cause);
-    2. a MetricAnomaly event for each service BARO ranks that no root explains;
+    1. graph roots that explain a service BARO ranked, in the GRAPH's order: a root
+       explains a service when one of its events lies below the root (BARO may rank the
+       front-end while CpuThrottling(carts) → … → LatencySpike(front-end) is the cause);
+       a root adds nothing when the services it explains are already explained;
+    2. a MetricAnomaly event for each service BARO ranked that no root explains, in
+       BARO's order;
     3. the other roots: Kubernetes causes that leave no trace in metrics.
 
-    Explained services come first because a root carries Kubernetes evidence: on lab1
-    (Chaos Mesh s01, CPU stress on carts) BARO ranked the memory of three idle services
-    above carts — a near-constant series has a tiny IQR — and those anomalies pushed
-    CpuThrottling(carts) out of the top 3.
+    BARO says WHICH services moved; which cause comes first is the graph's call
+    (PageRank, then the earlier event). On lab1 BARO's own first place was often a
+    near-constant series that barely moved — idle memory (Chaos Mesh s01), a callee
+    0.06 s slower (s04, delay on orders: payment ranked first) — because a series with
+    a tiny IQR scores high for any change; its top 5 held the faulty service.
     """
     service = {e: _service(topo, ev.entity) for e, ev in graph.events.items()}
     below = {h.event_id: _below(graph, h.event_id) for h in candidates}
     explains = {root: {service.get(e) for e in events} for root, events in below.items()}
+    keys = [f"{s.namespace}/{s.name}" for s in ranking.services]
     out: list[Hypothesis] = []
-    unexplained: list[RankedService] = []
-    for svc in ranking.services:
-        key = f"{svc.namespace}/{svc.name}"
+    explained: set[str] = set()
+    for h in candidates:
         if len(out) == k:
             break
-        if any(key in explains.get(h.event_id, ()) for h in out):
+        mine = [key for key in keys if key in explains[h.event_id] and key not in explained]
+        if not mine:
             continue
-        used = {h.event_id for h in out}
-        pick = next(
-            (h for h in candidates if h.event_id not in used and key in explains[h.event_id]), None
-        )
-        if pick is None:
-            unexplained.append(svc)
-            continue
-        if key not in {service.get(e) for e in pick.chain}:
-            # Show the way down to the service BARO ranked.
-            ends = [c for e, c in below[pick.event_id].items() if service.get(e) == key]
+        explained |= explains[h.event_id]
+        if mine[0] not in {service.get(e) for e in h.chain}:
+            # Show the way down to the best-ranked BARO service it explains.
+            ends = [c for e, c in below[h.event_id].items() if service.get(e) == mine[0]]
             chain, rules = min(ends, key=lambda c: len(c[0]))
-            pick = replace(pick, chain=chain, rules=rules)
-        out.append(pick)
+            h = replace(h, chain=chain, rules=rules)
+        out.append(h)
+    explainable = set().union(*explains.values()) if explains else set()
+    unexplained = [
+        s for s, key in zip(ranking.services, keys, strict=True) if key not in explainable
+    ]
     out += [_anomaly(s, ranking.anomaly_at, graph, found) for s in unexplained[: k - len(out)]]
     used = {h.event_id for h in out}
     out += [h for h in candidates if h.event_id not in used][: k - len(out)]

@@ -939,7 +939,12 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   lại quá nửa điểm cao phía sau đều cùng điểm, và điểm đầu tiên thắng, nên `LatencySpike`/`ErrorRateSpike` bị đặt về
   mẫu thứ 3–4 của cửa sổ (s02: độ trễ `carts` tăng lúc 11:55:30, báo 11:53:26). Nay vị trí là điểm cắt có tổng độ lệch
   tuyệt đối so với trung vị hai bên nhỏ nhất; ngưỡng phát hiện giữ nguyên.
-577 test qua.
+- s04 (trễ mạng trên `orders`): `payment` và `shipping` (được `orders` gọi) chậm thêm 0,06 s, luật `slow-callee-latency`
+  coi chúng là nguyên nhân của 2,4 s của `orders`, và BARO xếp `payment` hạng 1 (mức nền gần 0). Nay luật cần độ chậm
+  thêm của bên được gọi ≥ ½ của bên gọi (`rules._slow_enough`; thiếu `value`/`baseline` thì cho qua), và `baro.combine`
+  để BARO chọn TẬP dịch vụ còn THỨ TỰ các nút gốc theo đồ thị (PageRank, rồi sự kiện sớm hơn); `MetricAnomaly` vẫn theo
+  thứ tự BARO.
+579 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

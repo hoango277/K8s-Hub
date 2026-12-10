@@ -107,6 +107,19 @@ def _image_action(cause: Event, _effect: Event) -> bool:
     return cause.attrs.get("action") in ("set_image", "apply")
 
 
+def _slow_enough(cause: Event, effect: Event) -> bool:
+    """A caller waits at most as long as its callee slowed down: a callee 0.06 s slower
+    can't explain a caller 2.4 s slower (Chaos Mesh s04 on lab1: a delay on orders made
+    its callees payment and shipping 0.06 s slower, and they were named the cause).
+    Without the levels (value, baseline) there is nothing to compare: allowed."""
+    try:
+        added_cause = float(cause.attrs["value"]) - float(cause.attrs["baseline"])
+        added_effect = float(effect.attrs["value"]) - float(effect.attrs["baseline"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return added_cause >= 0.5 * added_effect
+
+
 # --- the rules ----------------------------------------------------------------------
 
 _POD_FAILURES = ("CrashLoop", "ImagePullError", "ContainerConfigError", "Unschedulable",
@@ -272,7 +285,7 @@ RULES += [
 # two and the front-end's own symptom competed as a root cause.
 RULES += [
     Rule("slow-callee-latency", "LatencySpike", "LatencySpike", "callee", 0.7,
-         "A service this workload calls became slower"),
+         "A service this workload calls became slower", when=_slow_enough),
     Rule("throttle-callee-latency", "CpuThrottling", "LatencySpike", "callee+pods", 0.6,
          "Pods of a service this workload calls are CPU-throttled"),
     Rule("errors-callee-errors", "ErrorRateSpike", "ErrorRateSpike", "callee", 0.7,

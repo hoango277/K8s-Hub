@@ -192,6 +192,28 @@ def test_a_root_with_kubernetes_evidence_beats_services_only_baro_saw():
     ]
 
 
+def test_the_graph_orders_the_roots_baro_only_selects_them():
+    """Chaos Mesh s04 on lab1: a delay on orders (+2.4 s) made its callee payment 0.06 s
+    slower. BARO ranked payment first (near-zero baseline). A callee that slow can't
+    explain the caller, and the caller's earlier, larger slowdown comes first."""
+    f = Found()
+    f.add("LatencySpike", WEB, at(0), "web slow", value=2.45, baseline=0.05)
+    f.add("LatencySpike", API, at(1), "api a little slower", value=0.06, baseline=0.0)
+    graph, candidates = _graph(f)
+    assert not graph.edges
+    out = baro.combine(_ranked("api", "web"), candidates, graph, cluster(), f, 3)
+    assert [h.event_id for h in out] == [f"LatencySpike:{WEB.key}", f"LatencySpike:{API.key}"]
+
+
+def test_a_callee_as_slow_as_its_caller_still_explains_it():
+    f = Found()
+    f.add("LatencySpike", API, at(0), "api slow", value=2.4, baseline=0.02)
+    f.add("LatencySpike", WEB, at(0.5), "web slow", value=2.45, baseline=0.05)
+    graph, candidates = _graph(f)
+    assert [e.rule for e in graph.edges] == ["slow-callee-latency"]
+    assert candidates[0].event_id == f"LatencySpike:{API.key}"
+
+
 def test_a_service_no_root_explains_becomes_a_metric_anomaly():
     f = Found()
     f.add("ImagePullError", POD, at(0), "bad image", severity="critical")
