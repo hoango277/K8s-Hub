@@ -157,7 +157,6 @@ class CausalEdge:
     rule: str
     weight: float
     why: str
-    doc: str = ""  # where the rule's behaviour is documented (rules.REFERENCES)
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)

@@ -55,8 +55,6 @@ export interface RcaEdge {
   rule: string;
   weight: number;
   why: string;
-  /** Where the rule's behaviour is documented (Kubernetes docs, or the Groot paper). Absent on older runs. */
-  doc?: string;
 }
 
 export type DependencySource = "config" | "metric" | "trace" | "log" | "annotation";

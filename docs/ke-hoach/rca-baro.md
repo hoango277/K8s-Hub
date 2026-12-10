@@ -10,7 +10,7 @@ phải công thức tự đặt.
 |---|---|---|
 | 1 | Tầng 1: `modules/rca/baro.py` dựng dữ liệu từ Prometheus + Loki, gọi BOCPD (`fse-baro`) và `mmbaro` (`RCAEval`) | mã + test xong (10/12/2026) |
 | 2 | Ghép tầng 1 với đồ thị: thứ tự dịch vụ theo BARO, giải thích bằng nút gốc của đồ thị; sự kiện `MetricAnomaly` khi đồ thị không có gì | mã + test xong (10/12/2026) |
-| 3 | Luật của đồ thị dẫn về nguồn (`Rule.doc`, bảng `REFERENCES`); trang chẩn đoán hiện link nguồn và bảng xếp hạng BARO | mã + test xong (10/12/2026) |
+| 3 | Trang chẩn đoán hiện bảng xếp hạng BARO và bước tiến trình `baro` | mã xong (10/12/2026) |
 | 4 | Build, triển khai lab1, chạy 18 kịch bản Chaos Mesh trên bản mới | chưa (chờ merge nhánh `rca-baro`) |
 
 ## Ba tầng
@@ -41,11 +41,10 @@ phải công thức tự đặt.
      song với các detector (nó đọc dữ liệu thô, không đọc sự kiện), phần tính toán chạy trong thread.
 
 2. **Chuyện gì xảy ra trong Kubernetes: đồ thị sự kiện kiểu Groot** (giữ nguyên). Luật do nhóm viết, như Groot yêu
-   cầu (bài báo không công bố bộ luật); mỗi luật có `doc` lấy từ bảng `REFERENCES` trong `rules.py`, import lỗi nếu
-   luật nào thiếu. 115 luật: 66 dẫn tài liệu Kubernetes (trang và anchor đã mở kiểm 10/12/2026, comment trích câu
-   làm căn cứ), 2 tài liệu Argo CD, 2 tài liệu Helm, 45 dẫn bài báo Groot (lỗi/chậm lan theo lời gọi giữa dịch vụ:
-   Kubernetes không mô tả, luật của Groot thì có). Cạnh của đồ thị mang `doc`, trang chẩn đoán hiện link nguồn cạnh
-   lý do của mỗi bước trong chuỗi.
+   cầu (bài báo không công bố bộ luật), phát triển dựa trên hành vi mà tài liệu Kubernetes mô tả (probe, limit,
+   lập lịch, eviction, rollout, Service và endpoint), tài liệu Argo CD / Helm, và luật lan theo lời gọi giữa dịch vụ
+   của Groot (Kubernetes không mô tả phần này). Không ghi nguồn cho từng luật: người dùng quyết định 10/12/2026 sau
+   khi đã thử gắn (bản `dd6356a` có bảng nguồn từng luật, đã gỡ).
 
 3. **Kiểm chứng và báo cáo: LLM** (giữ nguyên, `report.py`): đọc log, trace qua công cụ, chọn bản sửa trong danh sách.
 

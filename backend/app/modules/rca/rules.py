@@ -18,20 +18,18 @@ when both are present", 0.5 = "a plausible contributor".
 Rules are plain data on purpose: the next step (planned) is letting engineers
 add rules on the web, as Groot lets its SREs extend the rule grammar.
 
-Every rule cites where its cause → effect behaviour is documented (REFERENCES):
-the official Kubernetes docs for what Kubernetes does (a failing readiness probe
-takes the pod out of its Services' endpoints), Argo CD's and Helm's docs for what
-they change, and the Groot paper for failures that travel along service calls —
-Kubernetes does not describe those, Groot's own rules do. The rules and their
-weights are this project's; the behaviour they encode is not invented. Importing
-fails on a rule without a reference.
+The rules are this project's, built from documented behaviour: what the
+Kubernetes documentation says Kubernetes does (probes, resource limits,
+scheduling, eviction, rollouts, Services and their endpoints), what Argo CD
+and Helm change, and — for failures that travel along calls between services,
+which Kubernetes does not describe — Groot's rules across dependent services.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 
 from app.modules.rca.model import EVENT_TYPES, Event
@@ -57,9 +55,6 @@ class Rule:
     why: str
     max_lag: timedelta = FAST
     when: Condition | None = None
-    # Where the behaviour the rule rests on is documented: the Kubernetes docs page
-    # for what Kubernetes itself does (filled in from REFERENCES below).
-    doc: str = ""
 
 
 # --- conditions -------------------------------------------------------------------
@@ -319,158 +314,6 @@ for cause, relation, weight in _CALLEE_DOWN:
             )  # fmt: skip
 
 
-# --- references --------------------------------------------------------------------
-# Each URL was opened and its anchor checked (10/12/2026); the comment quotes the
-# sentence the rule rests on.
-_K8S = "https://kubernetes.io/docs/"
-DEPLOY_UPDATE = _K8S + "concepts/workloads/controllers/deployment/#updating-a-deployment"
-# "Your Deployment may get stuck trying to deploy its newest ReplicaSet without ever
-# completing" — listed causes include image pull errors, readiness probe failures,
-# insufficient quota, application runtime misconfiguration.
-DEPLOY_FAILED = _K8S + "concepts/workloads/controllers/deployment/#failed-deployment"
-DEPLOY_SCALE = _K8S + "concepts/workloads/controllers/deployment/#scaling-a-deployment"
-DEPLOY_STATUS = _K8S + "concepts/workloads/controllers/deployment/#deployment-status"
-# "ImagePullBackOff means that a container could not start because Kubernetes could
-# not pull a container image"
-IMAGE_PULL = _K8S + "concepts/containers/images/#imagepullbackoff"
-# "CrashLoopBackOff can be caused by issues like … application errors that cause the
-# container to exit"
-CRASH = _K8S + "concepts/workloads/pods/pod-lifecycle/#container-restarts"
-# "If you reference a ConfigMap that doesn't exist and you don't mark the reference
-# as optional, the Pod won't start."
-CONFIGMAP_REF = _K8S + "tasks/configure-pod-container/configure-pod-configmap/#restrictions"
-# "ConfigMaps consumed as environment variables are not updated automatically and
-# require a pod restart." (mounted ones are updated: the edit reaches the app)
-CONFIGMAP_USE = (
-    _K8S + "concepts/configuration/configmap/#mounted-configmaps-are-updated-automatically"
-)
-# "If the Secret cannot be fetched (perhaps because it does not exist …) the kubelet
-# periodically retries running that Pod."
-SECRET_USE = _K8S + "concepts/configuration/secret/#using-a-secret"
-# "Liveness probes determine when to restart a container."
-LIVENESS = _K8S + "concepts/configuration/liveness-readiness-startup-probes/#liveness-probe"
-# "If the readiness probe returns a failed state, the EndpointSlice controller removes
-# the Pod's IP address from the EndpointSlices of all Services that match the Pod."
-READINESS = _K8S + "concepts/configuration/liveness-readiness-startup-probes/#readiness-probe"
-# "cpu limits are enforced by CPU throttling"; memory limits "by the kernel with out of
-# memory (OOM) kills"
-LIMITS = _K8S + "concepts/configuration/manage-resources-containers/#requests-and-limits"
-# "If a Container allocates more memory than its limit, the Container becomes a
-# candidate for termination."
-MEMORY_LIMIT = (
-    _K8S
-    + "tasks/configure-pod-container/assign-memory-resource/"
-    + "#exceed-a-container-s-memory-limit"
-)
-# "If the scheduler cannot find any node where a Pod can fit, the Pod remains
-# unscheduled until a place can be found."
-PENDING = (
-    _K8S
-    + "concepts/configuration/manage-resources-containers/"
-    + "#my-pods-are-pending-with-event-message-failedscheduling"
-)
-# "Marking a node as unschedulable prevents the scheduler from placing new pods onto
-# that Node"
-CORDON = _K8S + "concepts/architecture/nodes/#manual-node-administration"
-# "Node-pressure eviction is the process by which the kubelet proactively terminates
-# pods to reclaim resource on nodes."
-NODE_PRESSURE = _K8S + "concepts/scheduling-eviction/node-pressure-eviction/"
-# node.kubernetes.io/not-ready: "Node is not ready" — pods on it are evicted after the
-# toleration period
-NODE_NOT_READY = _K8S + "concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions"
-# "Claims will remain unbound indefinitely if a matching volume does not exist."
-PVC_BINDING = _K8S + "concepts/storage/persistent-volumes/#binding"
-# The HPA scales to the largest recommendation "provided that this isn't larger than
-# the overall maximum that you configured"
-HPA_MAX = _K8S + "tasks/run-application/horizontal-pod-autoscale/#scaling-on-multiple-metrics"
-# "If your container has previously crashed, you can access the previous container's
-# crash log" — the errors a container logs before it exits
-LOGS = _K8S + "tasks/debug/debug-application/debug-running-pod/#examine-pod-logs"
-# A Service sends traffic only to ready endpoints; none ready = nowhere to send it.
-NO_ENDPOINTS = _K8S + "tasks/debug/debug-application/debug-pods/#my-service-is-missing-endpoints"
-# "Sync: The process of making an application move to its target state."
-ARGOCD_SYNC = "https://argo-cd.readthedocs.io/en/stable/core_concepts/"
-# "This command upgrades a release to a new version of a chart."
-HELM_UPGRADE = "https://helm.sh/docs/helm/helm_upgrade/"
-# Failures and slowness that travel along calls between services: not Kubernetes
-# behaviour but the application's; Groot (ASE 2021) links them with the same rules.
-GROOT = "https://doi.org/10.1109/ASE51524.2021.9678708"
-
-REFERENCES: dict[str, str] = {
-    "rollout-image-pull": IMAGE_PULL,
-    "rollout-crash": CRASH,
-    "rollout-config-error": CONFIGMAP_REF,
-    "rollout-probe": DEPLOY_FAILED,
-    "rollout-oom": MEMORY_LIMIT,
-    "rollout-unschedulable": PENDING,
-    "rollout-memory": DEPLOY_UPDATE,
-    "rollout-logs": DEPLOY_UPDATE,
-    "rollout-errors": DEPLOY_UPDATE,
-    "rollout-latency": DEPLOY_UPDATE,
-    "rollout-stuck": DEPLOY_FAILED,
-    "config-crash": CONFIGMAP_USE,
-    "config-config-error": CONFIGMAP_REF,
-    "config-probe": CONFIGMAP_USE,
-    "config-logs": CONFIGMAP_USE,
-    "config-mount": CONFIGMAP_USE,
-    "scale-zero-endpoints": NO_ENDPOINTS,
-    "scale-up-unschedulable": PENDING,
-    "approval-scale": DEPLOY_SCALE,
-    "approval-rollout": DEPLOY_UPDATE,
-    "approval-endpoints": NO_ENDPOINTS,
-    "cordon-unschedulable": CORDON,
-    "memory-oom": MEMORY_LIMIT,
-    "memory-crash": MEMORY_LIMIT,
-    "memory-restart": MEMORY_LIMIT,
-    "throttle-latency": LIMITS,
-    "throttle-probe": LIMITS,
-    "node-pressure-evicted": NODE_PRESSURE,
-    "node-notready-pod": NODE_NOT_READY,
-    "node-notready-crash": NODE_NOT_READY,
-    "node-full-unschedulable": PENDING,
-    "pvc-unschedulable": PVC_BINDING,
-    "pvc-mount": PVC_BINDING,
-    "hpa-latency": HPA_MAX,
-    "oom-crash": CRASH,
-    "logs-crash": LOGS,
-    "logs-restart": LOGS,
-    "probe-notready": READINESS,
-    "probe-restart": LIVENESS,
-    "crash-notready": CRASH,
-    **{f"{f.lower()}-replicas": DEPLOY_STATUS for f in _POD_FAILURES},
-    **{f"{f.lower()}-rollout-stuck": DEPLOY_FAILED
-       for f in ("CrashLoop", "ImagePullError", "ContainerConfigError", "Unschedulable",
-                 "ProbeFailed")},
-    **{f"{f.lower()}-endpoints": READINESS
-       for f in ("ProbeFailed", "PodNotReady", "CrashLoop", "Evicted")},
-    "endpoints-caller-errors": GROOT,
-    "downstream-caller-errors": GROOT,
-    "downstream-caller-latency": GROOT,
-    "replicas-downstream": GROOT,
-    "crash-downstream": GROOT,
-    "logs-downstream": GROOT,
-    "errors-downstream": GROOT,
-    "replicas-caller-errors": GROOT,
-    "gitops-rollout": ARGOCD_SYNC,
-    "gitops-config": ARGOCD_SYNC,
-    "helm-rollout": HELM_UPGRADE,
-    "helm-config": HELM_UPGRADE,
-    **{f"secret-{e}": SECRET_USE
-       for e in ("crashloop", "containerconfigerror", "probefailed", "logerrorspike")},
-    "leak-near-limit": MEMORY_LIMIT,
-    "leak-oom": MEMORY_LIMIT,
-    "leak-crash": MEMORY_LIMIT,
-    "leak-restart": MEMORY_LIMIT,
-    "rollout-leak": DEPLOY_UPDATE,
-    "slow-callee-latency": GROOT,
-    "throttle-callee-latency": GROOT,
-    "errors-callee-errors": GROOT,
-    # dep-*: a dependency down → its callers fail (generated above)
-    **{r.id: GROOT for r in RULES if r.id.startswith("dep-")},
-}  # fmt: skip
-RULES = [replace(r, doc=r.doc or REFERENCES.get(r.id, "")) for r in RULES]
-
-
 def _validate(rules: list[Rule]) -> dict[str, list[Rule]]:
     """Index by effect type; fail at import on a typo rather than silently never matching."""
     ids: set[str] = set()
@@ -485,8 +328,6 @@ def _validate(rules: list[Rule]) -> dict[str, list[Rule]]:
             problems.append("duplicate id")
         if not 0 < r.weight <= 1:
             problems.append("weight must be in (0, 1]")
-        if not r.doc.startswith("https://"):
-            problems.append("no reference (add it to REFERENCES)")
         if problems:
             raise ValueError(f"RCA rule {r.id}: {', '.join(problems)}")
         ids.add(r.id)
@@ -501,4 +342,4 @@ def rules_for(effect_type: str) -> list[Rule]:
     return BY_EFFECT.get(effect_type, [])
 
 
-__all__ = ["BY_EFFECT", "FAST", "REFERENCES", "RULES", "SLACK", "SLOW", "Rule", "rules_for"]
+__all__ = ["BY_EFFECT", "FAST", "RULES", "SLACK", "SLOW", "Rule", "rules_for"]
