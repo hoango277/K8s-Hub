@@ -20,6 +20,7 @@ from app.modules.rca.detectors import Found
 from app.modules.rca.model import Entity
 from app.modules.rca.rules import RULES
 from app.modules.rca.snapshot import Snapshot
+from app.modules.tools.redact import redact_object
 
 NS = "shop"
 T0 = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -181,6 +182,9 @@ def test_scale_to_zero_through_approval_explains_caller_errors():
     fixes = remediation.candidates(data, [h.chain for h in hyps])
     scale = next(x for x in fixes if x.action == "scale")
     assert scale.params == {"kind": "deployment", "namespace": NS, "name": "api", "replicas": 2}
+    # The stored graph goes through redact_object; the entity id must survive it.
+    stored = redact_object(data)
+    assert {e["entity"]["id"] for e in stored["events"]} == {API.key, SVC.key, WEB.key}
 
 
 def test_a_throttled_dependency_explains_the_callers_latency():

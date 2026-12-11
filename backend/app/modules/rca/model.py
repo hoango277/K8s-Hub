@@ -145,7 +145,9 @@ class Event:
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
-        data["entity"] = {**asdict(self.entity), "key": self.entity.key}
+        # "id", not "key": the stored graph goes through redact_object, which
+        # blanks any string field named "key" (it may be a secret's value).
+        data["entity"] = {**asdict(self.entity), "id": self.entity.key}
         data["category"] = self.kind.category
         data["title"] = self.kind.title
         return _isoformat(data)

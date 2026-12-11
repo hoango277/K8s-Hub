@@ -16,6 +16,7 @@ from app.modules.rca import events_store, topology
 from app.modules.rca.detectors import Context, Found, changes, pods, spike, workloads
 from app.modules.rca.detectors.logs import new_templates
 from app.modules.rca.snapshot import Snapshot
+from app.modules.tools.redact import redact_object
 
 NS = "shop"
 T0 = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -189,8 +190,11 @@ def test_view_draws_workloads_with_their_pods_services_and_calls():
     topo = topology.build(namespaced(snap))
     events = {f"Pod/{NS}/api-7d9f-abcde", f"ConfigMap/{NS}/api-config"}
 
-    view = topo.view({NS}, events)
-    nodes = {n["key"]: n for n in view["nodes"]}
+    # Read back as the pipeline stores it: through redact_object, which must
+    # leave the ids alone (a field named "key" would come back "[REDACTED]").
+    view = redact_object(topo.view({NS}, events))
+    nodes = {n["id"]: n for n in view["nodes"]}
+    assert len(nodes) == len(view["nodes"])
     assert nodes[f"Pod/{NS}/api-7d9f-abcde"]["parent"] == f"Workload/{NS}/api"
     assert nodes[f"Service/{NS}/api"]["parent"] == f"Workload/{NS}/api"
     assert "parent" not in nodes[f"ConfigMap/{NS}/api-config"]
@@ -199,7 +203,7 @@ def test_view_draws_workloads_with_their_pods_services_and_calls():
     assert (f"Workload/{NS}/api", f"ConfigMap/{NS}/api-config", "uses") in edges
     # Cut to two cards: the ones with events come first, the idle workload goes.
     small = topo.view({NS}, events, limit=2)
-    cards = {n["key"] for n in small["nodes"] if "parent" not in n}
+    cards = {n["id"] for n in small["nodes"] if "parent" not in n}
     assert small["truncated"] and f"Workload/{NS}/idle" not in cards
     assert f"Workload/{NS}/api" in cards
 

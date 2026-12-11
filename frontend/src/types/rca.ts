@@ -23,7 +23,8 @@ export interface RcaEntity {
   name: string;
   /** Real workload kind (Deployment…) when kind is "Workload". */
   sub: string;
-  key: string;
+  /** "Workload/shop/api". Runs stored before 12/2026 lack it (their "key" field was redacted). */
+  id?: string;
 }
 
 export interface RcaEvidence {
@@ -80,7 +81,8 @@ export interface RcaGraph {
 }
 
 export interface RcaTopologyNode {
-  key: string;
+  /** "Pod/shop/api-7d9f-abcde". Older runs have a redacted "key" instead: build it from the parts. */
+  id?: string;
   kind: string;
   sub: string;
   namespace: string | null;

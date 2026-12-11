@@ -67,6 +67,18 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/**
+ * The entity's key as the backend builds it (`Entity.key`), from its parts. Not read
+ * from a field: runs stored before the field was renamed to `id` have it redacted.
+ */
+function entityKey(e: { kind: string; namespace: string | null; name: string }): string {
+  return `${e.kind}/${e.namespace || "-"}/${e.name}`;
+}
+
+function entityKeyOf(ev: RcaEvent | undefined): string {
+  return ev ? entityKey(ev.entity) : "";
+}
+
 function worst(a: Status, b: Status): Status {
   const order: Status[] = ["cause", "symptom", "event", "ok"];
   return order.indexOf(a) < order.indexOf(b) ? a : b;
@@ -76,26 +88,26 @@ function worst(a: Status, b: Status): Status {
 function cardsOf(topology: RcaTopology, events: RcaEvent[], hypotheses: RcaHypothesis[], seeds: Set<string>) {
   const cards = new Map<string, Card>();
   for (const n of topology.nodes) {
-    if (!n.parent) cards.set(n.key, { node: n, pods: [], services: [], events: [], status: "ok" });
+    if (!n.parent) cards.set(entityKey(n), { node: n, pods: [], services: [], events: [], status: "ok" });
   }
   const cardOf = new Map<string, string>([...cards.keys()].map((k) => [k, k]));
   for (const n of topology.nodes) {
     const card = n.parent ? cards.get(n.parent) : undefined;
     if (!card) continue;
     (n.kind === "Pod" ? card.pods : card.services).push(n);
-    cardOf.set(n.key, card.node.key);
+    cardOf.set(entityKey(n), entityKey(card.node));
   }
   const rankOf = new Map(hypotheses.map((h) => [h.event_id, h.rank]));
   const podStatus = new Map<string, Status>();
   for (const ev of events) {
-    const card = cards.get(cardOf.get(ev.entity.key) ?? "");
+    const card = cards.get(cardOf.get(entityKey(ev.entity)) ?? "");
     if (!card) continue;
     card.events.push(ev);
     const rank = rankOf.get(ev.id);
     const s: Status = rank !== undefined ? "cause" : seeds.has(ev.id) ? "symptom" : "event";
     card.status = worst(card.status, s);
     if (rank !== undefined) card.rank = Math.min(card.rank ?? rank, rank);
-    if (ev.entity.kind === "Pod") podStatus.set(ev.entity.key, worst(podStatus.get(ev.entity.key) ?? "ok", s));
+    if (ev.entity.kind === "Pod") podStatus.set(entityKey(ev.entity), worst(podStatus.get(entityKey(ev.entity)) ?? "ok", s));
   }
   for (const card of cards.values()) card.events.sort((a, b) => a.start.localeCompare(b.start));
   return { cards, cardOf, podStatus };
@@ -117,8 +129,8 @@ function linksOf(topology: RcaTopology, edges: RcaEdge[], events: Map<string, Rc
   // Causal links between two cards: what the rules connected, even with no call seen.
   const seen = new Set<string>();
   for (const e of edges) {
-    const a = cardOf.get(events.get(e.cause)?.entity.key ?? "");
-    const b = cardOf.get(events.get(e.effect)?.entity.key ?? "");
+    const a = cardOf.get(entityKeyOf(events.get(e.cause)));
+    const b = cardOf.get(entityKeyOf(events.get(e.effect)));
     if (!a || !b || a === b || seen.has(`${a}→${b}`)) continue;
     seen.add(`${a}→${b}`);
     links.push({ from: a, to: b, kind: "causal", observed: false, title: `Causal link (${e.rule}): ${e.why}` });
@@ -214,7 +226,7 @@ export function TopologyMap({
 
   // Around the incident: cards with an event, what the rules linked, and their direct neighbours.
   const incident = useMemo(() => {
-    const hot = new Set([...cards.values()].filter((c) => c.status !== "ok").map((c) => c.node.key));
+    const hot = new Set([...cards.values()].filter((c) => c.status !== "ok").map((c) => entityKey(c.node)));
     const keep = new Set(hot);
     for (const l of links) {
       if (hot.has(l.from)) keep.add(l.to);
@@ -382,11 +394,11 @@ export function TopologyMap({
                 )}
                 {card.pods.slice(0, PODS_SHOWN).map((p, i) => (
                   <circle
-                    key={p.key}
+                    key={entityKey(p)}
                     cx={x + 18 + i * 13}
                     cy={y + CARD_H - 12}
                     r={4.5}
-                    className={cn(STATUS[podStatus.get(p.key) ?? "ok"].dot, "stroke-[var(--muted-foreground)]")}
+                    className={cn(STATUS[podStatus.get(entityKey(p)) ?? "ok"].dot, "stroke-[var(--muted-foreground)]")}
                     strokeWidth={0.75}
                   >
                     <title>{`Pod ${p.name}`}</title>
@@ -450,9 +462,9 @@ export function TopologyMap({
               </>
             )}
             <dt className="text-[var(--muted-foreground)]">Calls</dt>
-            <dd>{neighbours(links, picked.node.key, "out", cards)}</dd>
+            <dd>{neighbours(links, entityKey(picked.node), "out", cards)}</dd>
             <dt className="text-[var(--muted-foreground)]">Called by</dt>
-            <dd>{neighbours(links, picked.node.key, "in", cards)}</dd>
+            <dd>{neighbours(links, entityKey(picked.node), "in", cards)}</dd>
           </dl>
           {picked.events.length === 0 ? (
             <p className="mt-3 text-sm text-[var(--muted-foreground)]">No event was detected here in the window.</p>

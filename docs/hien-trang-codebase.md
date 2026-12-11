@@ -1010,13 +1010,17 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   zipkin, otel, opentelemetry, tempo, collector). Lần chạy trên `3b9b05c`: đã có cạnh `compose-post-service →
   user-service` (log) nhưng triệu chứng là `ErrorRateSpike` của `nginx-thrift`, chỉ biết gọi `kube-dns` và `jaeger`
   (tên dịch vụ nằm trong script Lua clone từ GitHub, không trong ConfigMap), nên luật dự phòng bị tắt.
-- **Bản đồ dịch vụ** trên trang Diagnosis (11/12/2026; chưa triển khai lên lab1 tới khi xong đợt AIOpsLab): `graph.topology`
+- **Bản đồ dịch vụ** trên trang Diagnosis (11/12/2026, đã triển khai lên lab1 bằng `2583448`): `graph.topology`
   do `Topology.view()` dựng (workload của namespace chẩn đoán hoặc, cả cụm, những workload có sự kiện; Pod và Service
   nằm trong thẻ workload; một bậc gọi mỗi chiều; node/ConfigMap/Secret/PVC có sự kiện thành thẻ riêng; tối đa 60 thẻ,
   6 Pod mỗi thẻ). `frontend/src/components/rca/topology-map.tsx` vẽ SVG phân lớp trái → phải theo chiều gọi, vạch màu
   của thẻ là trạng thái nặng nhất (nguyên nhân / triệu chứng / sự kiện khác / không có gì), cạnh gọi thấy được (metric,
   trace, log) nét liền, cạnh khai báo (config) nét đứt, liên kết nhân quả giữa hai thẻ nét đứt màu nhấn; hai chế độ
   "Around the incident" / "Everything"; chọn thẻ để làm nổi láng giềng và xem sự kiện. Run cũ không có `topology`.
+  Lỗi đã vá: `pipeline.py` lưu graph qua `redact_object`, hàm này che mọi trường chuỗi tên `key`, nên bản `2583448`
+  lưu khoá của mọi nút và mọi `entity` thành `[REDACTED]` và bản đồ gộp mọi thứ vào một thẻ. Nay trường đó tên `id`
+  (`_view_node`, `Event.to_json`), frontend tự dựng khoá từ kind/namespace/name (nên run đã lưu cũng vẽ đúng), test đi
+  qua `redact_object` như pipeline.
 599 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch

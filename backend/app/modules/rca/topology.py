@@ -57,7 +57,9 @@ def _infrastructure(e: Entity) -> bool:
 
 
 def _view_node(e: Entity, parent: Entity | None = None) -> dict[str, Any]:
-    out = {"key": e.key, "kind": e.kind, "sub": e.sub, "namespace": e.namespace, "name": e.name}
+    # "id", not "key": the stored graph goes through redact_object, which
+    # blanks any string field named "key" (it may be a secret's value).
+    out = {"id": e.key, "kind": e.kind, "sub": e.sub, "namespace": e.namespace, "name": e.name}
     return {**out, "parent": parent.key} if parent is not None else out
 
 
