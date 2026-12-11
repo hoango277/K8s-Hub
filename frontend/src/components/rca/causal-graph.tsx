@@ -65,12 +65,8 @@ interface Join {
   title: string;
 }
 
-/**
- * The boxes to draw: those with a shown event, and the ones the backend joined to them.
- * A box lists every graph event of its resource, so one off the focused path still shows
- * (dimmed) instead of an empty box.
- */
-function boxesOf(events: RcaEvent[], context: RcaEvent[], resources: RcaResources | null | undefined) {
+/** The boxes to draw: those with an event, and the ones the backend joined to them. */
+function boxesOf(events: RcaEvent[], resources: RcaResources | null | undefined) {
   const known = new Map((resources?.nodes ?? []).map((n) => [n.id, n]));
   const boxes = new Map<string, Box>();
   for (const ev of events) {
@@ -97,11 +93,6 @@ function boxesOf(events: RcaEvent[], context: RcaEvent[], resources: RcaResource
       declared,
       title: l.kind === "calls" ? `Calls (seen in ${l.sources.join(", ") || "?"})` : LINK_LABEL[l.kind] ?? l.kind,
     });
-  }
-  const shown = new Set(events.map((e) => e.id));
-  for (const ev of context) {
-    const b = boxes.get(keyOf(ev.entity));
-    if (b && !shown.has(ev.id)) b.events.push(ev);
   }
   for (const b of boxes.values()) {
     b.events.sort((a, c) => a.start.localeCompare(c.start));
@@ -188,7 +179,6 @@ function layout(boxes: Map<string, Box>, joins: Join[], edges: RcaEdge[], boxOf:
 
 export function CausalGraph({
   events,
-  context,
   edges,
   resources,
   focus,
@@ -198,8 +188,6 @@ export function CausalGraph({
   onSelect,
 }: {
   events: RcaEvent[];
-  /** Every event of the graph: a drawn box lists all of its resource's events. */
-  context: RcaEvent[];
   edges: RcaEdge[];
   /** The graph's resources and their joins (graph.resources); older runs lack it. */
   resources?: RcaResources | null;
@@ -213,12 +201,12 @@ export function CausalGraph({
   onSelect: (id: string) => void;
 }) {
   const view = useMemo(() => {
-    const { boxes, joins } = boxesOf(events, context, resources);
+    const { boxes, joins } = boxesOf(events, resources);
     const boxOf = new Map([...boxes.values()].flatMap((b) => b.events.map((e) => [e.id, b.key] as const)));
     const live = edges.filter((e) => boxOf.has(e.cause) && boxOf.has(e.effect));
     const size = layout(boxes, joins, live, boxOf);
     return { boxes, joins, live, ...size };
-  }, [events, context, edges, resources]);
+  }, [events, edges, resources]);
   const { boxes, joins, live, width, height } = view;
   const box = useRef<HTMLDivElement>(null);
   const onPath = useMemo(() => new Set(path), [path]);

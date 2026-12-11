@@ -110,14 +110,8 @@ function Loaded({ run }: { run: RcaRun }) {
   const rank = focusRank ?? run.report?.root_cause_rank ?? hyps[0]?.rank ?? null;
   const focused = hyps.find((h) => h.rank === rank);
   const path = useMemo(() => (focused ? (focused.chain.length ? focused.chain : [focused.event_id]) : []), [focused]);
-  // A real cluster's graph has dozens of events and crossing links; by default draw only
-  // the focused cause's path, which is what a reader follows anyway.
-  const [showAll, setShowAll] = useState(false);
-  const shown = useMemo(() => {
-    if (showAll || path.length === 0) return inGraph;
-    const keep = new Set([...path, ...(selected ? [selected] : [])]);
-    return inGraph.filter((e) => keep.has(e.id));
-  }, [showAll, path, selected, inGraph]);
+  // Every graph event is drawn: the boxes group them by resource, and the focused cause's
+  // path is highlighted with the rest dimmed, so a "path only" view is no longer needed.
 
   function focusCause(r: number) {
     setFocusRank(r);
@@ -228,38 +222,15 @@ function Loaded({ run }: { run: RcaRun }) {
                   id="rca-graph"
                   className="scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
                 >
-                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                    <h2 id="rca-graph-title" className="flex items-center gap-2 text-lg font-semibold">
-                      <Network aria-hidden className="size-5" /> Causal graph
-                    </h2>
-                    {path.length > 0 && path.length < inGraph.length && (
-                      <div role="group" aria-label="Graph view" className="flex rounded-md border p-0.5">
-                        <Button
-                          size="sm"
-                          variant={showAll ? "ghost" : "primary"}
-                          aria-pressed={!showAll}
-                          onClick={() => setShowAll(false)}
-                        >
-                          Path of #{focused?.rank}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={showAll ? "primary" : "ghost"}
-                          aria-pressed={showAll}
-                          onClick={() => setShowAll(true)}
-                        >
-                          All {inGraph.length} events
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                  <h2 id="rca-graph-title" className="mb-1 flex items-center gap-2 text-lg font-semibold">
+                    <Network aria-hidden className="size-5" /> Causal graph
+                  </h2>
                   <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-                    Each box is a resource with the events seen on it. Causes on top, symptoms below. Select an
-                    event for its evidence.
+                    Each box is a resource with the events seen on it. Causes on top, symptoms below; the selected
+                    cause&apos;s path is highlighted. Select an event for its evidence.
                   </p>
                   <CausalGraph
-                    events={shown}
-                    context={inGraph}
+                    events={inGraph}
                     edges={graph?.edges ?? []}
                     resources={graph?.resources}
                     focus={run.namespace}

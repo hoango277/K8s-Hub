@@ -1021,8 +1021,9 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   (tối đa 40 hộp). `frontend/src/components/rca/causal-graph.tsx` vẽ mỗi tài nguyên là một hộp chứa các sự kiện của nó
   (màu theo nhóm), mũi tên nhân quả nối dòng sự kiện nguyên nhân với dòng hệ quả, đường xám nối các hộp (nét đứt: gọi chỉ
   khai báo trong cấu hình); hộp xếp theo độ sâu nhân quả (nguyên nhân ở trên), hộp không có sự kiện lấy hàng của hộp nó
-  nối tới, workload gọi tới xuống một hàng. Chế độ "Path of #k" vẫn chỉ lấy sự kiện trên chuỗi, nhưng mỗi hộp liệt kê đủ
-  sự kiện của tài nguyên đó (mờ nếu ngoài chuỗi). Run cũ không có `resources`: hộp chỉ gồm tài nguyên của sự kiện.
+  nối tới, workload gọi tới xuống một hàng. Luôn vẽ mọi sự kiện của đồ thị; chuỗi của nguyên nhân đang chọn được tô
+  nổi, phần còn lại mờ (bỏ nút "Path of #k / All N events" theo yêu cầu người dùng). Run cũ không có `resources`: hộp
+  chỉ gồm tài nguyên của sự kiện.
 599 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
