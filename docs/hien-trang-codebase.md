@@ -251,6 +251,7 @@ hoặc nói sai:
 - Thẻ đề xuất: dòng "Rejected by…"/"Nobody decided in time…" cùng cỡ chữ với các dòng trạng thái khác.
   Backend (`nl_command/verifier.py`) ghi "1 object back to how it was" thay cho "1 object(s)…"; dòng đã lưu
   trước đó giữ nguyên chữ cũ.
+- Trò chuyện: thẻ công cụ ghi "show"/"hide" như khối "Used N tools" bao ngoài (trước là "details"/"collapse").
 
 **Hệ màu (10/11/2026, theo Groq — quy tắc ở `docs/ke-hoach/he-mau-giao-dien.md`):** token mới trong
 `globals.css`: `--canvas` (nền `<main>`, sidebar, header), `--brand` (cam cho chữ/icon/dải),

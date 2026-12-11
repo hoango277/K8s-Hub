@@ -94,7 +94,9 @@ export function ToolCallDetails({ call }: { call: ToolCallView }) {
 
         {hasDetails && (
           <span className="ml-auto text-xs text-[var(--muted-foreground)]">
-            {open ? "collapse" : "details"}
+            {/* Same words as the activity block around it ("show"/"hide"); the card used to say
+                "details"/"collapse", so one turn showed four labels for two actions. */}
+            {open ? "hide" : "show"}
           </span>
         )}
       </button>
