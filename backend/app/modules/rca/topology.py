@@ -48,6 +48,14 @@ _HOSTISH_VAR = re.compile(
 )
 
 
+_TELEMETRY = re.compile(r"(?:^|-)(?:jaeger|zipkin|otel|opentelemetry|tempo|collector)(?:-|$)")
+
+
+def _infrastructure(e: Entity) -> bool:
+    """The cluster's own services (kube-system: DNS) and trace/telemetry collectors."""
+    return e.namespace == "kube-system" or bool(_TELEMETRY.search(e.name))
+
+
 def workload(ns: str, name: str, sub: str = "") -> Entity:
     return Entity("Workload", ns, name, sub)
 
@@ -188,10 +196,13 @@ class Topology:
         if relation == "unmapped_peers":
             # Nothing seen of whom it calls (no Beyla client metrics, trace, config or log
             # address): every workload next to it is a possible dependency. A known call
-            # graph disables this, so the "calls" rules alone decide.
-            if self._edges.get((entity.key, "callee")) or self._edges.get(
-                (entity.key, "calls_service")
-            ):
+            # graph disables this, so the "calls" rules alone decide. Calls to the cluster's
+            # DNS or to a trace collector say nothing about where its requests go
+            # (SocialNetwork's nginx-thrift: only kube-dns and jaeger were known).
+            known = self._edges.get((entity.key, "callee"), set()) | self._edges.get(
+                (entity.key, "calls_service"), set()
+            )
+            if any(not _infrastructure(e) for e in known):
                 return set()
             return {
                 self.entities[k]

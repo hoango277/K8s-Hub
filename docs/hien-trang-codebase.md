@@ -1006,7 +1006,11 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   (`"addr": "user-service"`...) vào các dịch vụ: lần chạy trên `26d05ad` đã có `ServiceChange` của `user-service` nhưng
   `nginx-thrift` chỉ có cạnh tới `jaeger`, `kube-dns`, nên không cạnh nào nối hai sự kiện. `ERROR_PATTERN` thêm
   `refused`, `unreachable`: dòng `... <Host: user-service ...>: Connection refused` không có chữ error/failed.
-597 test qua.
+- `unmapped_peers` bỏ qua cạnh gọi tới hạ tầng (`topology._infrastructure`: namespace `kube-system`, tên có jaeger,
+  zipkin, otel, opentelemetry, tempo, collector). Lần chạy trên `3b9b05c`: đã có cạnh `compose-post-service →
+  user-service` (log) nhưng triệu chứng là `ErrorRateSpike` của `nginx-thrift`, chỉ biết gọi `kube-dns` và `jaeger`
+  (tên dịch vụ nằm trong script Lua clone từ GitHub, không trong ConfigMap), nên luật dự phòng bị tắt.
+598 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

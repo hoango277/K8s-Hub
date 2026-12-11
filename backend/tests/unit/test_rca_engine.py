@@ -220,10 +220,41 @@ def test_a_change_next_door_explains_errors_when_calls_are_unknown():
     hyps = ranking.rank(graph)
     assert hyps[0].event_id == f"Rollout:{profile.key}"
     assert {e.rule for e in graph.edges} == {"rollout-unmapped-logerrorspike"}
+    # Calls to the cluster's DNS or a trace collector don't say where requests go
+    # (SocialNetwork's nginx-thrift knew only kube-dns and jaeger): still a guess.
+    topo.add_dependency(frontend, Entity("Service", "kube-system", "kube-dns"), "config")
+    topo.add_dependency(frontend, Entity("Service", NS, "jaeger"), "config")
+    graph, _ = causality.build(f.all(), topo, WINDOW_START)
+    assert {e.rule for e in graph.edges} == {"rollout-unmapped-logerrorspike"}
     # Once anything shows whom the frontend calls, the guess is off: the calls rules decide.
     topo.add_dependency(frontend, Entity("Service", NS, "search"), "metric")
     graph, _ = causality.build(f.all(), topo, WINDOW_START)
     assert not graph.edges
+
+
+def test_an_edited_service_next_door_explains_errors_when_calls_are_unknown():
+    """AIOpsLab k8s_target_port on lab1: nginx-thrift answers 100 % 5xx; whom it calls is in
+    Lua scripts, not in its config, and only kube-dns and jaeger were known."""
+    snap = Snapshot(T0)
+    snap.deployments = [
+        {"metadata": {"name": n}, "spec": {"template": {"metadata": {"labels": {"app": n}}}}}
+        for n in ("nginx-thrift", "user-service")
+    ]
+    snap.services = [{"metadata": {"name": "user-service"},
+                      "spec": {"selector": {"app": "user-service"}}}]  # fmt: skip
+    topo = topology.build(namespaced(snap))
+    nginx = topology.workload(NS, "nginx-thrift", "Deployment")
+    topo.add_dependency(nginx, Entity("Service", "kube-system", "kube-dns"), "config")
+    topo.add_dependency(nginx, Entity("Service", NS, "jaeger"), "config")
+    svc = Entity("Service", NS, "user-service")
+    f = Found()
+    f.add("ServiceChange", svc, at(0), "Service user-service was edited",
+          unexposed_target_ports=[9999])  # fmt: skip
+    f.add("ErrorRateSpike", nginx, at(0.5), "nginx-thrift: 5xx share 100% (baseline 0%)")
+    graph, _ = causality.build(f.all(), topo, WINDOW_START)
+    hyps = ranking.rank(graph)
+    assert hyps[0].event_id == f"ServiceChange:{svc.key}"
+    assert {e.rule for e in graph.edges} == {"servicechange-unmapped-errorratespike"}
 
 
 def test_an_edited_service_explains_its_callers_errors():
