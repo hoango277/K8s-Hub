@@ -226,6 +226,20 @@ def test_a_change_next_door_explains_errors_when_calls_are_unknown():
     assert not graph.edges
 
 
+def test_an_edited_service_explains_its_callers_errors():
+    """AIOpsLab k8s_target_port: api's Service now targets a port nothing listens on; web,
+    which logs `<Host: api Port: 9090>: Connection refused`, fails every request."""
+    f = Found()
+    edit = f.add("ServiceChange", SVC, at(0), "Service api was edited; targetPort 9999 is not a "
+                 "port of its pods", unexposed_target_ports=[9999])  # fmt: skip
+    f.add("ErrorRateSpike", WEB, at(0.25), "web: 5xx share 100% (baseline 0%)")
+    graph, hyps, _ = analyse(f, target=WEB)
+    assert hyps[0].event_id == f"ServiceChange:{SVC.key}"
+    assert any(e.rule == "service-edit-caller-errors" for e in graph.edges)
+    (fix,) = remediation.candidates({"events": [edit.to_json()]}, [[edit.id]])
+    assert fix.action == "advice" and "targetPort 9999" in fix.title
+
+
 def test_errors_of_a_dependency_explain_the_callers_errors():
     f = Found()
     f.add("ErrorRateSpike", API, at(0), "api: 30% of requests failing")

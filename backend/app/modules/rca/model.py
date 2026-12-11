@@ -69,6 +69,7 @@ EVENT_TYPES: dict[str, EventType] = {
         EventType("GitOpsSync", "change", 0.95, "Argo CD synced a new revision"),
         EventType("HelmRelease", "change", 0.95, "Helm release upgraded"),
         EventType("SecretChange", "change", 0.9, "Secret changed"),
+        EventType("ServiceChange", "change", 0.95, "Service ports or selector edited"),
         # --- resources and capacity ---
         EventType("MemoryNearLimit", "resource", 0.9, "Memory close to its limit"),
         EventType("MemoryLeak", "resource", 0.85, "Memory growing toward its limit"),

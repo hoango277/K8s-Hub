@@ -127,6 +127,13 @@ def _fixes_for(ev: dict[str, Any]) -> list[Fix]:
         out.append(Fix(f"advice:{eid}", eid, "advice",
                        f"Review the recent edit of ConfigMap {name} and restore the previous "
                        "values; pods read it at start-up."))  # fmt: skip
+    elif etype == "ServiceChange":
+        bad = attrs.get("unexposed_target_ports") or []
+        hint = (f": targetPort {', '.join(map(str, bad))} is not a port of its pods" if bad
+                else " (ports, targetPort, selector)")
+        out.append(Fix(f"advice:{eid}", eid, "advice",
+                       f"Review the recent edit of Service {name}{hint}, and restore the previous "
+                       "spec."))  # fmt: skip
     elif etype in ("NodeSaturated", "NodePressure", "NodeNotReady"):
         out.append(Fix(f"advice:{eid}", eid, "advice",
                        f"Node {name}: free capacity (lower requests of idle workloads, remove "

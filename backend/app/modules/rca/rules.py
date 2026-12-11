@@ -315,14 +315,31 @@ RULES += [
 # workload next to it is the suspect, weakly; a known call graph switches this off.
 RULES += [
     *[
-        Rule(f"{change.lower()}-unmapped-{effect.lower()}", change, effect, relation, 0.4,
+        Rule(f"{change.lower()}-unmapped-{effect.lower()}", change, effect, relation + tail, 0.4,
              "A workload next to this one changed just before, and whom this one calls is unknown",
              max_lag=timedelta(minutes=10))
-        for change in ("Rollout", "ScaleChange")
+        for change, tail in (("Rollout", ""), ("ScaleChange", ""), ("ServiceChange", "+backed_by"))
         for effect, relation in (("LogErrorSpike", "owner+unmapped_peers"),
                                  ("ErrorRateSpike", "unmapped_peers"),
                                  ("LatencySpike", "unmapped_peers"))
     ],
+]  # fmt: skip
+
+# --- an edited Service (AIOpsLab evaluation, 11/12/2026) ----------------------------------
+# A Service whose targetPort or selector moved sends its callers to nothing: connections are
+# refused or it has no endpoints. AIOpsLab k8s_target_port: user-service 9090 -> 9999, and
+# nginx-thrift answered 100 % 5xx with nothing in the graph to explain it.
+RULES += [
+    Rule("service-edit-endpoints", "ServiceChange", "ServiceNoEndpoints", "same", 0.9,
+         "The Service's selector or ports were edited"),
+    Rule("service-edit-caller-errors", "ServiceChange", "ErrorRateSpike", "callee_services", 0.85,
+         "A Service this workload calls was edited"),
+    Rule("service-edit-caller-latency", "ServiceChange", "LatencySpike", "callee_services", 0.6,
+         "A Service this workload calls was edited"),
+    Rule("service-edit-caller-logs", "ServiceChange", "LogErrorSpike", "owner+callee_services", 0.7,
+         "A Service this pod's workload calls was edited"),
+    Rule("service-edit-downstream", "ServiceChange", "DownstreamErrors", "backed_by", 0.8,
+         "The Service in front of the called workload was edited"),
 ]  # fmt: skip
 
 # --- failures that travel along dependencies ----------------------------------------

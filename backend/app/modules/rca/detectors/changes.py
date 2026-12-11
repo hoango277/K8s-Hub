@@ -10,6 +10,8 @@
                    timed by its managedFields.
   SecretChange     the same for Secrets — from METADATA only (managedFields
                    times, never values: resources.list_secret_metadata).
+  ServiceChange    a Service edited after creation (ports, selector), with the
+                   targetPorts its pods don't declare.
   GitOpsSync       Argo CD deployed a new revision of an Application that
                    manages the object (Application.status.history).
   HelmRelease      a Helm release that manages the object got a new revision
@@ -288,6 +290,54 @@ def _config_changes(ctx: Context, found: Found) -> None:
         )
 
 
+def _unexposed_target_ports(ctx: Context, svc: dict[str, Any]) -> list[Any]:
+    """targetPorts of the Service that no container of its pods declares. Only judged when
+    the pods declare ports at all: declaring them is optional."""
+    ns, selector = _ns(svc), (svc.get("spec") or {}).get("selector") or {}
+    declared: set[Any] = set()
+    for pod in ctx.objects("pods"):
+        labels = meta(pod).get("labels") or {}
+        if _ns(pod) != ns or not selector or any(labels.get(k) != v for k, v in selector.items()):
+            continue
+        for c in (pod.get("spec") or {}).get("containers") or []:
+            for p in c.get("ports") or []:
+                declared |= {p.get("containerPort"), p.get("name")} - {None}
+    if not declared:
+        return []
+    ports = (svc.get("spec") or {}).get("ports") or []
+    wanted = [p.get("targetPort", p.get("port")) for p in ports]
+    return [t for t in wanted if t is not None and t not in declared]
+
+
+def _service_changes(ctx: Context, found: Found) -> None:
+    """A Service edited after its creation: its ports or selector now point somewhere else
+    (AIOpsLab k8s_target_port: targetPort 9090 -> 9999, and every caller is refused)."""
+    for svc in ctx.objects("services"):
+        m = meta(svc)
+        at, how = _edit_time(m)
+        if how != "edited" or not ctx.in_window(at):
+            continue
+        name, ns = m["name"], _ns(svc)
+        ports = [
+            f"{p.get('port')}->{p.get('targetPort', p.get('port'))}"
+            for p in (svc.get("spec") or {}).get("ports") or []
+        ]
+        bad = _unexposed_target_ports(ctx, svc)
+        text = f"Service {name} was edited at {hhmm(at)}; ports {', '.join(ports) or '-'}"
+        if bad:
+            text += f"; targetPort {', '.join(map(str, bad))} is not a port of its pods"
+        found.add(
+            "ServiceChange",
+            Entity("Service", ns, name),
+            at,  # type: ignore[arg-type]
+            text,
+            severity="warning" if bad else "info",
+            evidence=[("k8s", text, at)],
+            ports=ports,
+            unexposed_target_ports=bad,
+        )
+
+
 def _secret_changes(ctx: Context, found: Found) -> None:
     for s in ctx.snap.secret_metadata:
         m = s["metadata"]
@@ -438,6 +488,7 @@ async def detect(ctx: Context, found: Found) -> None:
     _scales(ctx, found, new_rs, newest)
     _config_changes(ctx, found)
     _secret_changes(ctx, found)
+    _service_changes(ctx, found)
     _gitops_syncs(ctx, found)
     _helm_releases(ctx, found)
     _approvals(ctx, found)

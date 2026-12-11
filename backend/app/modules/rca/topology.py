@@ -60,6 +60,22 @@ def _matches(selector: dict[str, str], labels: dict[str, str]) -> bool:
     return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
 
 
+# In a log line a bare name is a host when the line says so: "<Host: user-service Port:
+# 9090>" (Thrift), "host=db", "addr: cache", "connect to x", "dial tcp x".
+_LABELLED_HOST = re.compile(
+    r"\b(?:host(?:name)?|addr(?:ess)?|server|upstream|endpoint)\s*[:=]\s*\"?"
+    r"([a-z0-9][a-z0-9.-]*[a-z0-9])"
+    r"|\b(?:connect(?:ing|ed)?\s+to|dial(?:ing)?(?:\s+tcp)?)\s+\"?([a-z0-9][a-z0-9.-]*[a-z0-9])",
+    re.I,
+)
+
+
+def hosts_in_log(line: str) -> set[str]:
+    """Hosts a log line names: the forms of candidate_hosts, and bare names after a label."""
+    labelled = {a or b for a, b in _LABELLED_HOST.findall(line)}
+    return candidate_hosts(line) | {h.lower().rstrip(".") for h in labelled}
+
+
 def candidate_hosts(value: str, var_name: str | None = None) -> set[str]:
     """Strings in `value` that may name a host. resolve_host() decides which are real."""
     found = set(_URL_HOST.findall(value)) | set(_HOST_PORT.findall(value))

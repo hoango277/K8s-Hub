@@ -34,7 +34,7 @@ from app.modules.rca.detectors import (
     series_values,
     spike,
 )
-from app.modules.rca.topology import candidate_hosts
+from app.modules.rca.topology import hosts_in_log
 from app.modules.tools.builtin.logs import ERROR_PATTERN
 
 MAX_PODS = 5
@@ -91,7 +91,7 @@ def dependencies_from_lines(ctx: Context, namespace: str, pod_name: str, lines: 
         return 0
     added = 0
     for line in lines:
-        for host in candidate_hosts(line[:2000]):
+        for host in hosts_in_log(line[:2000]):
             svc = ctx.topo.resolve_host(host, namespace)
             if svc is not None and ctx.topo.add_dependency(owner, svc, "log"):
                 added += 1

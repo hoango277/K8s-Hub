@@ -489,6 +489,40 @@ def test_new_templates_only_reports_errors_that_appeared_after_the_spike():
     assert "connection refused" in template and count == 5
 
 
+def test_edited_service_is_a_change_and_names_a_target_port_its_pods_lack():
+    """AIOpsLab k8s_target_port on lab1: user-service's targetPort 9090 -> 9999; the pods
+    declare 9090. A Service only created in the window is no edit."""
+    snap = Snapshot(T0)
+    snap.services = [
+        {"metadata": {"name": "user-service", "creationTimestamp": iso(-30),
+                      "managedFields": [{"time": iso(-30)}, {"time": iso(-2)}]},
+         "spec": {"selector": {"app": "user-service"},
+                  "ports": [{"port": 9090, "targetPort": 9999}]}},
+        {"metadata": {"name": "fresh", "creationTimestamp": iso(-1),
+                      "managedFields": [{"time": iso(-1)}]},
+         "spec": {"selector": {"app": "fresh"}, "ports": [{"port": 80}]}},
+    ]  # fmt: skip
+    app = pod("user-service-1-a", "user-service-1", "user-service")
+    app["spec"]["containers"][0]["ports"] = [{"containerPort": 9090}]
+    snap.pods = [app]
+    found = run(snap, changes)
+    ev = found.events[f"ServiceChange:Service/{NS}/user-service"]
+    assert ev.attrs["unexposed_target_ports"] == [9999]
+    assert ev.severity == "warning" and "9999 is not a port of its pods" in ev.summary
+    assert f"ServiceChange:Service/{NS}/fresh" not in found.events
+
+
+def test_a_log_line_names_its_peer_after_a_host_label():
+    from app.modules.rca.topology import hosts_in_log
+
+    thrift = ("Thrift: TSocket::open() connect() <Host: user-service Port: 9090>: "
+              "Connection refused")  # fmt: skip
+    assert "user-service" in hosts_in_log(thrift)
+    assert "cache" in hosts_in_log("failed to connect to cache: timeout")
+    assert "db" in hosts_in_log('error host="db" refused')
+    assert hosts_in_log("SearchHandler GetProfiles failed") == set()
+
+
 def test_first_replicaset_of_a_new_deployment_is_not_a_scale_change():
     snap = Snapshot(T0)
     snap.deployments = [deployment("store")]
