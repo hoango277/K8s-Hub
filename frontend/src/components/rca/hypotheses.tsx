@@ -122,9 +122,11 @@ export function Hypotheses({
                 {h.verdict && !isRoot && <Badge tone={VERDICT[h.verdict].tone}>{VERDICT[h.verdict].label}</Badge>}
               </span>
               {/* The object's name tells causes apart: three "Container restarted" in a row is common. */}
-              <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-sm">
-                <span className="truncate font-mono font-medium">{root.entity.name}</span>
-                <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
+              {/* Wrap rather than truncate: in the narrow column a Pod name was cut to "user-6…",
+                  which hid the very part that tells two causes apart. */}
+              <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
+                <span className="break-all font-mono font-medium">{root.entity.name}</span>
+                <span className="text-xs text-[var(--muted-foreground)]">
                   {root.entity.sub || root.entity.kind}
                   {root.entity.namespace ? ` in ${root.entity.namespace}` : ""} · {clock(root.start)}
                 </span>

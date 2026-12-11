@@ -88,7 +88,7 @@ function Val({ field, value }: { field: string; value: unknown }) {
 }
 
 function describe(c: SettingChange): React.ReactNode {
-  if (c.action === "reload_env") return "Reloaded the defaults from the .env file";
+  if (c.action === "reload_env") return "Reloaded the defaults";
   if (!c.field) return c.action;
 
   const isKey = c.secret;
@@ -107,7 +107,7 @@ function describe(c: SettingChange): React.ReactNode {
     case "restore":
       return isKey ? (
         <>
-          Removed the <Name field={c.field} /> key saved here (now uses .env)
+          Removed the <Name field={c.field} /> key saved here (now uses the server&apos;s key)
         </>
       ) : (
         <>

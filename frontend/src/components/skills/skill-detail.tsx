@@ -252,7 +252,9 @@ export function SkillDetail({ name }: { name: string }) {
 
       <div className="mb-6 flex flex-wrap items-center gap-1.5">
         <SourceBadge source={skill.source} />
-        {skill.enabled ? <Badge tone="success">Enabled</Badge> : <Badge tone="warning">Disabled</Badge>}
+        {/* Engineers already see the state on the Enabled switch above; the badge is for those without it. */}
+        {!canEdit &&
+          (skill.enabled ? <Badge tone="success">Enabled</Badge> : <Badge tone="warning">Disabled</Badge>)}
         <Badge tone="neutral">
           {files.length} {files.length === 1 ? "file" : "files"}
         </Badge>

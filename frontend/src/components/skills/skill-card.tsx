@@ -38,11 +38,13 @@ export function SkillCard({
         <div className="min-w-0">
           <h3 className="min-w-0">
             {/* The ::after stretches the link over the whole card, so any
-                click on it opens the skill; the switch sits above it (z-10). */}
+                click on it opens the skill; the switch sits above it (z-10).
+                break-words, not break-all: a long name wraps after a hyphen
+                ("investigate-slow-" / "requests") instead of mid-word. */}
             <Link
               id={labelId}
               href={`/skills/${encodeURIComponent(skill.name)}`}
-              className="break-all font-mono text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-lg hover:underline"
+              className="break-words font-mono text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-lg hover:underline"
             >
               {skill.name}
             </Link>

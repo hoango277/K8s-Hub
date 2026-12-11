@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNowStrict } from "date-fns";
 import {
   KeyRound,
   Lock,
@@ -49,9 +49,13 @@ interface Toast {
   message: string;
 }
 
+// Short on purpose: the column sits between the role picker and the actions, and at a
+// laptop width "less than a minute ago" wrapped onto four lines.
 function lastLogin(iso: string | null): string {
-  if (!iso) return "Never signed in";
-  return formatDistanceToNow(new Date(iso), { addSuffix: true });
+  if (!iso) return "Never";
+  const date = new Date(iso);
+  if (Date.now() - date.getTime() < 60_000) return "Just now";
+  return formatDistanceToNowStrict(date, { addSuffix: true });
 }
 
 export function UserAdmin() {
@@ -205,7 +209,7 @@ export function UserAdmin() {
                   <th scope="col" className="px-4 py-2.5 font-medium">Account</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Role</th>
                   <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                  <th scope="col" className="px-4 py-2.5 font-medium">Last sign-in</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-medium">Last sign-in</th>
                   <th scope="col" className="px-4 py-2.5 text-right font-medium">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -265,7 +269,7 @@ export function UserAdmin() {
                             {u.is_active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Locked</Badge>}
                           </td>
 
-                          <td className="px-4 py-3 text-[var(--muted-foreground)]">
+                          <td className="whitespace-nowrap px-4 py-3 text-[var(--muted-foreground)]">
                             <time dateTime={u.last_login_at ?? undefined} title={u.last_login_at ?? undefined}>
                               {lastLogin(u.last_login_at)}
                             </time>
@@ -282,12 +286,18 @@ export function UserAdmin() {
                               >
                                 <Pencil aria-hidden />
                               </Button>
+                              {/* Every row gets the same three icon buttons in the same places, so
+                                  the column lines up; the labels live in aria-label and title. */}
                               {isMe ? (
                                 // Resetting your own password is blocked by the backend (that
                                 // route doesn't ask for the old password) — send to Account.
-                                <Link href="/account" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                                <Link
+                                  href="/account"
+                                  className={buttonVariants({ variant: "ghost", size: "icon" })}
+                                  aria-label="Change your password"
+                                  title="Change your password (My account)"
+                                >
                                   <KeyRound aria-hidden />
-                                  Change password
                                 </Link>
                               ) : (
                                 <Button
@@ -300,29 +310,33 @@ export function UserAdmin() {
                                   <KeyRound aria-hidden />
                                 </Button>
                               )}
-                              {!isMe &&
-                                (u.is_active ? (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setPending({ kind: "lock", user: u })}
-                                    disabled={busy}
-                                    className="hover:text-[var(--destructive)]"
-                                  >
-                                    <Lock aria-hidden />
-                                    Lock
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setPending({ kind: "unlock", user: u })}
-                                    disabled={busy}
-                                  >
-                                    <LockOpen aria-hidden />
-                                    Unlock
-                                  </Button>
-                                ))}
+                              {isMe ? (
+                                // You can't lock yourself; keep the slot so the icons line up.
+                                <span aria-hidden className="size-8 shrink-0" />
+                              ) : u.is_active ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => setPending({ kind: "lock", user: u })}
+                                  disabled={busy}
+                                  aria-label={`Lock ${u.display_name}`}
+                                  title="Lock account"
+                                  className="hover:text-[var(--destructive)]"
+                                >
+                                  <Lock aria-hidden />
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => setPending({ kind: "unlock", user: u })}
+                                  disabled={busy}
+                                  aria-label={`Unlock ${u.display_name}`}
+                                  title="Unlock account"
+                                >
+                                  <LockOpen aria-hidden />
+                                </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

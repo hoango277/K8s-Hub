@@ -180,15 +180,24 @@ export function ModeControl({ id, field, value, onChange, describedBy }: Control
               onChange={() => onChange(opt.value)}
               className="sr-only"
             />
-            <div className="flex items-center justify-between gap-2">
+            {/* Wraps, and keeps clear of the selection dot: in a three-column row at laptop
+                width "Recommended" used to stick out past the card into its neighbour. */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-4">
               <span className="flex items-center gap-2 text-sm font-medium">
                 <Icon
                   aria-hidden
-                  className={cn("size-4", dangerous ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]")}
+                  className={cn(
+                    "size-4 shrink-0",
+                    dangerous ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]",
+                  )}
                 />
                 {opt.label}
               </span>
-              {opt.recommended && <Badge tone="success">Recommended</Badge>}
+              {opt.recommended && (
+                <Badge tone="success" className="shrink-0">
+                  Recommended
+                </Badge>
+              )}
             </div>
             {opt.description && (
               <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">{opt.description}</p>

@@ -84,6 +84,11 @@ async def _verify_deleted(check: dict[str, Any]) -> tuple[bool, str]:
     return False, f"{check['kind']} {check['name']} still exists."
 
 
+def _objects(count: int) -> str:
+    # Shown as-is on the approval card: "1 object(s) back to how they were" read badly.
+    return f"{count} object" if count == 1 else f"{count} objects"
+
+
 async def _verify_exists(check: dict[str, Any]) -> tuple[bool, str]:
     missing = []
     for o in check.get("objects") or []:
@@ -92,7 +97,8 @@ async def _verify_exists(check: dict[str, Any]) -> tuple[bool, str]:
             missing.append(f"{o['kind']}/{o['name']}")
     if missing:
         return False, f"Not found after apply: {', '.join(missing)}."
-    return True, f"{len(check.get('objects') or [])} object(s) present in the cluster."
+    count = len(check.get("objects") or [])
+    return True, f"{_objects(count)} present in the cluster."
 
 
 async def _verify_reverted(check: dict[str, Any]) -> tuple[bool, str]:
@@ -109,7 +115,7 @@ async def _verify_reverted(check: dict[str, Any]) -> tuple[bool, str]:
     if problems:
         return False, f"Not reverted yet: {', '.join(problems)}."
     count = len(check.get("exists") or []) + len(check.get("gone") or [])
-    return True, f"{count} object(s) back to how they were."
+    return True, f"{_objects(count)} back to how {'it was' if count == 1 else 'they were'}."
 
 
 async def verify(check: dict[str, Any] | None, *, ok: bool, wait: int = WAIT_SECONDS) -> tuple[

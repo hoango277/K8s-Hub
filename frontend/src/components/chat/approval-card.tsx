@@ -435,15 +435,16 @@ export function ApprovalCard({
           </p>
         ))}
 
+      {/* Same size as the other status lines ("Approved by…"); these two were a size larger. */}
       {a.status === "rejected" && (
-        <p className="text-[var(--muted-foreground)]">
+        <p className="text-xs text-[var(--muted-foreground)]">
           Rejected by {a.decided_by_email} {ago(a.decided_at)}
           {a.reason && <>: “{a.reason}”</>}
         </p>
       )}
 
       {a.status === "expired" && (
-        <p className="text-[var(--muted-foreground)]">
+        <p className="text-xs text-[var(--muted-foreground)]">
           Nobody decided in time. Ask the assistant to propose it again — it will run a fresh dry-run.
         </p>
       )}

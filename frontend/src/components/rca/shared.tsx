@@ -145,7 +145,7 @@ export function when(iso: string): string {
 export function windowLabel(start: string, end: string): string {
   const minutes = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60_000);
   const span = minutes >= 120 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
-  return `${span} up to ${format(new Date(end), "MMM d, HH:mm")}`;
+  return `Looked back ${span} from ${format(new Date(end), "MMM d, HH:mm")}`;
 }
 
 export function targetLabel(run: Pick<RcaRunSummary, "namespace" | "target_kind" | "target_name">): string {

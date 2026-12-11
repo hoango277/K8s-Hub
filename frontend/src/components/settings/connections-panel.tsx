@@ -12,7 +12,7 @@ import type { ConnectionStatus } from "@/types/settings";
 /**
  * Read-only: can the backend reach the services it depends on?
  *
- * Addresses come from .env on the server and are deliberately not editable
+ * Addresses come from the server's environment and are deliberately not editable
  * here — this answers "is it up?", not "where is it?".
  */
 export function ConnectionsPanel() {

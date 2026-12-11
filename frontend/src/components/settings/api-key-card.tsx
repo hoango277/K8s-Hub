@@ -18,7 +18,7 @@ interface Props {
   /** The key typed but not saved yet ("" = nothing typed). */
   draft: string;
   onDraft: (value: string | undefined) => void;
-  /** Drop the key saved on this page and fall back to the .env value. */
+  /** Drop the key saved on this page and fall back to the server's environment. */
   onRestore: () => void;
   busy: boolean;
 }
@@ -37,7 +37,7 @@ export function ApiKeyCard({ field, meta, draft, onDraft, onRestore, busy }: Pro
   const provider = meta.provider;
   const inputId = `setting-${field.name}`;
 
-  const source = !field.is_set ? null : field.overridden ? "Set on this page" : "From the .env file";
+  const source = !field.is_set ? null : field.overridden ? "Set on this page" : "From the server environment";
   const testResult = test.data;
   const testOk = testResult && testResult.source === "api" && !testResult.error;
 
@@ -90,10 +90,10 @@ export function ApiKeyCard({ field, meta, draft, onDraft, onRestore, busy }: Pro
                 size="sm"
                 onClick={onRestore}
                 disabled={busy}
-                title="Remove the key saved here and use the one in .env (if any)"
+                title="Remove the key saved here and use the server's key (if any)"
               >
                 <RotateCcw aria-hidden />
-                Use .env key
+                Use server key
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => setEditing(true)} disabled={busy}>

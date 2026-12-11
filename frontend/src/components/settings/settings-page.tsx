@@ -196,7 +196,7 @@ export function SettingsPage() {
       <PageHeader
         icon={Settings}
         title="Settings"
-        description="Changes are saved to the database and apply right away — no restart needed. Defaults come from the server's .env file."
+        description="Changes are saved to the database and apply right away — no restart needed. Defaults come from the server's environment variables."
       />
 
       <div className="grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)]">
@@ -254,8 +254,8 @@ export function SettingsPage() {
               onReload={() =>
                 void reloadEnv
                   .mutateAsync()
-                  .then(() => setToast({ kind: "ok", message: "Reloaded the defaults from .env." }))
-                  .catch(() => setToast({ kind: "error", message: "Couldn't reload .env. Try again." }))
+                  .then(() => setToast({ kind: "ok", message: "Reloaded the defaults." }))
+                  .catch(() => setToast({ kind: "error", message: "Couldn't reload the defaults. Try again." }))
               }
               onReset={() => setConfirmReset(true)}
             />
@@ -375,7 +375,7 @@ export function SettingsPage() {
         open={confirmReset}
         destructive
         title="Reset all settings?"
-        description="Every change saved on this page is removed and the system goes back to the values in .env — including API keys added here. The change history is kept."
+        description="Every change saved on this page is removed and the system goes back to the server's defaults — including API keys added here. The change history is kept."
         confirmLabel={resetAll.isPending ? "Resetting…" : "Reset everything"}
         onConfirm={() => {
           void resetAll
@@ -503,23 +503,24 @@ function AdvancedPanel({
       <div className="rounded-lg border p-4">
         <h3 className="text-sm font-medium">How settings are stored</h3>
         <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
-          The server&apos;s <code>.env</code> file provides the defaults. Anything changed on this page is saved to the
-          database (API keys encrypted) and takes priority over <code>.env</code>, including after a restart.
-          Infrastructure addresses — database, Langfuse, Prometheus, Loki, Tempo — are only set in <code>.env</code>.
+          The server&apos;s environment variables provide the defaults: the Helm values on the cluster, the{" "}
+          <code>.env</code> file on a development machine. Anything changed on this page is saved to the database (API
+          keys encrypted) and takes priority over them, including after a restart. Infrastructure addresses —
+          database, Langfuse, Prometheus, Loki, Tempo — are only set in the environment.
         </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4">
         <div className="min-w-0 max-w-prose">
-          <h3 className="text-sm font-medium">Reload .env</h3>
+          <h3 className="text-sm font-medium">Reload defaults</h3>
           <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            Read the <code>.env</code> file again after editing it on the server. Changes made on this page stay
-            in place on top of it.
+            Read the environment and the <code>.env</code> file again, after editing <code>.env</code> on a
+            development machine. Changes made on this page stay in place on top of them.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={onReload} disabled={busy}>
           {reloading ? <Spinner /> : <RotateCcw aria-hidden />}
-          Reload .env
+          Reload defaults
         </Button>
       </div>
 
@@ -532,8 +533,8 @@ function AdvancedPanel({
             <p className="text-sm font-medium">Reset all settings</p>
             <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
               {hasOverrides
-                ? "Remove every change made on this page, API keys included, and go back to the .env values."
-                : "Nothing to reset — every setting already uses its .env value."}
+                ? "Remove every change made on this page, API keys included, and go back to the server's defaults."
+                : "Nothing to reset — every setting already uses its default."}
             </p>
           </div>
           <Button variant="destructive" size="sm" onClick={onReset} disabled={busy || !hasOverrides}>

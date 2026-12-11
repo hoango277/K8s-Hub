@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 11/12/2026 (lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 11/12/2026 (lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -235,6 +235,22 @@ chung, đủ bốn trạng thái tải/lỗi/trống/có dữ liệu, thao tác 
 phím và "giảm chuyển động". Bộ component nền ở `src/components/ui/`: `button`, `badge`, `input`
 (kèm `PasswordInput`, `Field`), `page-header`, `empty-state`, `spinner`, `avatar`, `confirm-dialog`,
 `select`, `chip-group`, `back-link`, `switch`, `toast`, `dialog`. Đã kiểm bằng cách chụp màn hình Chrome thật qua Playwright ở cả 1440px và 390px.
+
+**Rà toàn bộ giao diện ở khung 1100px (11/12/2026)**, chụp mọi trang trên lab1 rồi sửa những chỗ vỡ bố cục
+hoặc nói sai:
+- Bảng Người dùng: cột "Last sign-in" không xuống dòng ("Just now", "3 months ago", "Never"). Mọi hàng có cùng
+  ba nút icon đặt cùng chỗ (sửa tên, mật khẩu, khoá), nhãn nằm trong `aria-label`/`title`.
+- Thẻ nguyên nhân RCA: tên đối tượng xuống dòng thay vì cắt thành "user-6…". Dòng thời gian đầu trang ghi
+  "Looked back 6 min from …"; email người chạy không bị ngắt giữa chừng.
+- Cấu hình, Cluster access: nhãn "Recommended" xuống dòng trong thẻ, không còn tràn sang thẻ bên cạnh.
+- Cấu hình: chữ "Defaults come from the server's .env file" sai trên cụm (giá trị mặc định đến từ biến môi
+  trường do Helm đặt; image không có `.env`). Nay ghi "server's environment variables"; nút "Reload .env" đổi
+  thành "Reload defaults"; khoá API ghi "From the server environment".
+- Thẻ kỹ năng: tên dài xuống dòng sau dấu gạch nối, không cắt giữa từ. Trang chi tiết kỹ năng bỏ nhãn
+  "Enabled" trùng với công tắc (người không có công tắc vẫn thấy nhãn).
+- Thẻ đề xuất: dòng "Rejected by…"/"Nobody decided in time…" cùng cỡ chữ với các dòng trạng thái khác.
+  Backend (`nl_command/verifier.py`) ghi "1 object back to how it was" thay cho "1 object(s)…"; dòng đã lưu
+  trước đó giữ nguyên chữ cũ.
 
 **Hệ màu (10/11/2026, theo Groq — quy tắc ở `docs/ke-hoach/he-mau-giao-dien.md`):** token mới trong
 `globals.css`: `--canvas` (nền `<main>`, sidebar, header), `--brand` (cam cho chữ/icon/dải),

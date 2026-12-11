@@ -134,10 +134,13 @@ function Loaded({ run }: { run: RcaRun }) {
         icon={Stethoscope}
         title={`Diagnosis of ${targetLabel(run)}`}
         description={
-          <span className="flex flex-wrap items-center gap-2">
+          // Two pieces that wrap as wholes, so a long email moves down a line instead of
+          // breaking at its hyphen ("local@k8s-" / "hub.dev").
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <RunStatus run={run} />
-            <span>
-              {windowLabel(run.window_start, run.window_end)} · {TRIGGER[run.trigger]} by {run.requested_by_email}
+            <span>{windowLabel(run.window_start, run.window_end)} ·</span>
+            <span className="whitespace-nowrap">
+              {TRIGGER[run.trigger]} by {run.requested_by_email}
             </span>
           </span>
         }
