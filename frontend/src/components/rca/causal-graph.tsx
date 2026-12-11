@@ -23,6 +23,9 @@ const BOX_PAD = 6;
 const COL_GAP = 60;
 const ROW_GAP = 48;
 const PAD = 12;
+// Room at the sides for causal links that loop round the outside of a box.
+const LOOP = 30;
+const PAD_X = LOOP + 14;
 // Smallest scale the graph shrinks to before it scrolls: 12 px titles stay above 9 px.
 const MIN_SCALE = 0.75;
 
@@ -140,7 +143,7 @@ function layout(boxes: Map<string, Box>, joins: Join[], edges: RcaEdge[], boxOf:
   for (const b of boxes.values()) rows.set(depth.get(b.key)!, [...(rows.get(depth.get(b.key)!) ?? []), b]);
   const ordered = [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, row]) => row);
   const widest = Math.max(1, ...ordered.map((row) => row.length));
-  const width = PAD * 2 + widest * BOX_W + (widest - 1) * COL_GAP;
+  const width = PAD_X * 2 + widest * BOX_W + (widest - 1) * COL_GAP;
   const neighbours = new Map<string, string[]>();
   const near = (a: string, b: string) => neighbours.set(a, [...(neighbours.get(a) ?? []), b]);
   for (const [a, b] of causal) {
@@ -368,25 +371,27 @@ export function CausalGraph({
     return selected === e.cause || selected === e.effect;
   }
 
-  /** A causal link, from the cause's row to the effect's row. */
+  /**
+   * A causal link, from the cause's row to the effect's row. It enters a box from a side
+   * only when that box lies wholly on that side; boxes that overlap in x (one above the
+   * other, or the same box) are joined round the outside, on the side the effect leans to,
+   * so a link never cuts across a box's header or rows.
+   */
   function edge(e: RcaEdge) {
     const a = rowOf.get(e.cause)!;
     const b = rowOf.get(e.effect)!;
-    const ac = a.b.x + BOX_W / 2;
-    const bc = b.b.x + BOX_W / 2;
+    const [ax0, ax1, bx0, bx1] = [a.b.x, a.b.x + BOX_W, b.b.x, b.b.x + BOX_W];
     let d: string;
-    if (a.b === b.b || Math.abs(ac - bc) < BOX_W / 2) {
-      // Same box or same column: loop round the right side.
-      const x = Math.max(a.b.x, b.b.x) + BOX_W;
-      d = `M${a.b.x + BOX_W},${a.y} C${x + 36},${a.y} ${x + 36},${b.y} ${b.b.x + BOX_W + 2},${b.y}`;
-    } else if (bc > ac) {
-      const x1 = a.b.x + BOX_W;
-      const x2 = b.b.x;
-      d = `M${x1},${a.y} C${x1 + 40},${a.y} ${x2 - 40},${b.y} ${x2 - 2},${b.y}`;
+    if (a.b !== b.b && bx0 >= ax1) {
+      d = `M${ax1},${a.y} C${ax1 + 40},${a.y} ${bx0 - 40},${b.y} ${bx0 - 2},${b.y}`;
+    } else if (a.b !== b.b && bx1 <= ax0) {
+      d = `M${ax0},${a.y} C${ax0 - 40},${a.y} ${bx1 + 40},${b.y} ${bx1 + 2},${b.y}`;
+    } else if (a.b !== b.b && bx0 < ax0) {
+      const x = Math.min(ax0, bx0) - LOOP;
+      d = `M${ax0},${a.y} C${x},${a.y} ${x},${b.y} ${bx0 - 2},${b.y}`;
     } else {
-      const x1 = a.b.x;
-      const x2 = b.b.x + BOX_W;
-      d = `M${x1},${a.y} C${x1 - 40},${a.y} ${x2 + 40},${b.y} ${x2 + 2},${b.y}`;
+      const x = Math.max(ax1, bx1) + LOOP;
+      d = `M${ax1},${a.y} C${x},${a.y} ${x},${b.y} ${bx1 + 2},${b.y}`;
     }
     const active = isActive(e);
     return (
@@ -419,8 +424,11 @@ export function CausalGraph({
       y1 = y2 = a.y + HEAD_H / 2;
     } else {
       const down = b.y > a.y;
-      x1 = a.x + BOX_W / 2;
-      x2 = b.x + BOX_W / 2;
+      // Boxes that overlap in x are joined by a straight vertical line through the overlap.
+      const lo = Math.max(a.x, b.x);
+      const hi = Math.min(a.x, b.x) + BOX_W;
+      x1 = hi - lo > 24 ? (lo + hi) / 2 : a.x + BOX_W / 2;
+      x2 = hi - lo > 24 ? x1 : b.x + BOX_W / 2;
       y1 = down ? a.y + a.h : a.y;
       y2 = down ? b.y : b.y + b.h;
     }
@@ -441,10 +449,12 @@ export function CausalGraph({
           <title>{j.title}</title>
         </line>
         <text
-          x={a.y === b.y ? mx : mx + 4}
-          y={my - 4}
+          x={a.y === b.y ? mx : mx + 5}
+          y={a.y === b.y ? my - 4 : my + 3}
           textAnchor={a.y === b.y ? "middle" : "start"}
-          className="fill-[var(--muted-foreground)] text-[10px]"
+          // A halo in the card colour keeps the label readable over any line under it.
+          style={{ paintOrder: "stroke", strokeWidth: 3, strokeLinejoin: "round" }}
+          className="fill-[var(--muted-foreground)] stroke-[var(--card)] text-[10px]"
         >
           {LINK_LABEL[j.kind] ?? j.kind}
         </text>
