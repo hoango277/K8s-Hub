@@ -82,6 +82,8 @@ class Analysis:
     scope: list[str] | None = None
     dependencies: list[dict[str, Any]] = field(default_factory=list)
     services: ServiceRanking | None = None  # BARO's ranking; None = not run
+    # The service map the page draws around the incident (Topology.view); None = older runs.
+    topology: dict[str, Any] | None = None
 
     def event(self, event_id: str) -> Event | None:
         return self.graph.events.get(event_id) or next(
@@ -101,6 +103,7 @@ class Analysis:
             "namespaces": self.scope if self.scope is not None else [CLUSTER],
             "dependencies": self.dependencies[:MAX_STORED_DEPENDENCIES],
             "baro": self.services.to_json() if self.services else None,
+            "topology": self.topology,
         }
 
 
@@ -309,6 +312,7 @@ async def analyze(
         scope=sorted(scope) if scope is not None else None,
         dependencies=deps,
         services=services,
+        topology=topo.view({focus} if focus else None, {e.entity.key for e in events}),
     )  # fmt: skip
 
 

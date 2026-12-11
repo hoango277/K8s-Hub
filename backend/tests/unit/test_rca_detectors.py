@@ -174,6 +174,36 @@ def test_topology_links_pods_services_config_and_deleted_pods():
     assert topo.pod_owner(gone) and topo.pod_owner(gone).name == "api"
 
 
+def test_view_draws_workloads_with_their_pods_services_and_calls():
+    """The diagnosis page's service map: web calls api; api's pod crash-loops and the
+    ConfigMap it reads was edited."""
+    snap = Snapshot(T0)
+    web = deployment("web")
+    web["metadata"]["annotations"] = {topology.DEPENDS_ON_ANNOTATION: "api"}
+    snap.deployments = [web, deployment("api"), deployment("idle")]
+    snap.replicasets = [rs("api-7d9f", "api", 2, -10, "api:2")]
+    p = pod("api-7d9f-abcde", "api-7d9f", "api")
+    p["spec"]["containers"][0]["envFrom"] = [{"configMapRef": {"name": "api-config"}}]
+    snap.pods = [p]
+    snap.services = [{"metadata": {"name": "api"}, "spec": {"selector": {"app": "api"}}}]
+    topo = topology.build(namespaced(snap))
+    events = {f"Pod/{NS}/api-7d9f-abcde", f"ConfigMap/{NS}/api-config"}
+
+    view = topo.view({NS}, events)
+    nodes = {n["key"]: n for n in view["nodes"]}
+    assert nodes[f"Pod/{NS}/api-7d9f-abcde"]["parent"] == f"Workload/{NS}/api"
+    assert nodes[f"Service/{NS}/api"]["parent"] == f"Workload/{NS}/api"
+    assert "parent" not in nodes[f"ConfigMap/{NS}/api-config"]
+    edges = {(e["source"], e["target"], e["kind"]): e["sources"] for e in view["edges"]}
+    assert edges[(f"Workload/{NS}/web", f"Workload/{NS}/api", "calls")] == ["annotation"]
+    assert (f"Workload/{NS}/api", f"ConfigMap/{NS}/api-config", "uses") in edges
+    # Cut to two cards: the ones with events come first, the idle workload goes.
+    small = topo.view({NS}, events, limit=2)
+    cards = {n["key"] for n in small["nodes"] if "parent" not in n}
+    assert small["truncated"] and f"Workload/{NS}/idle" not in cards
+    assert f"Workload/{NS}/api" in cards
+
+
 def test_depends_on_annotation_adds_call_edges():
     snap = Snapshot(T0)
     web = deployment("web")

@@ -1010,7 +1010,14 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   zipkin, otel, opentelemetry, tempo, collector). Lần chạy trên `3b9b05c`: đã có cạnh `compose-post-service →
   user-service` (log) nhưng triệu chứng là `ErrorRateSpike` của `nginx-thrift`, chỉ biết gọi `kube-dns` và `jaeger`
   (tên dịch vụ nằm trong script Lua clone từ GitHub, không trong ConfigMap), nên luật dự phòng bị tắt.
-598 test qua.
+- **Bản đồ dịch vụ** trên trang Diagnosis (11/12/2026; chưa triển khai lên lab1 tới khi xong đợt AIOpsLab): `graph.topology`
+  do `Topology.view()` dựng (workload của namespace chẩn đoán hoặc, cả cụm, những workload có sự kiện; Pod và Service
+  nằm trong thẻ workload; một bậc gọi mỗi chiều; node/ConfigMap/Secret/PVC có sự kiện thành thẻ riêng; tối đa 60 thẻ,
+  6 Pod mỗi thẻ). `frontend/src/components/rca/topology-map.tsx` vẽ SVG phân lớp trái → phải theo chiều gọi, vạch màu
+  của thẻ là trạng thái nặng nhất (nguyên nhân / triệu chứng / sự kiện khác / không có gì), cạnh gọi thấy được (metric,
+  trace, log) nét liền, cạnh khai báo (config) nét đứt, liên kết nhân quả giữa hai thẻ nét đứt màu nhấn; hai chế độ
+  "Around the incident" / "Everything"; chọn thẻ để làm nổi láng giềng và xem sự kiện. Run cũ không có `topology`.
+599 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

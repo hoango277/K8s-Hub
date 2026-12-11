@@ -75,6 +75,34 @@ export interface RcaGraph {
   dependencies?: RcaDependency[];
   /** Layer 1 — which service: Multi-source BARO's ranking. null = not run (whole-cluster run, or turned off); older runs lack it. */
   baro?: RcaServiceRanking | null;
+  /** The service map around the incident (Topology.view). Older runs lack it. */
+  topology?: RcaTopology | null;
+}
+
+export interface RcaTopologyNode {
+  key: string;
+  kind: string;
+  sub: string;
+  namespace: string | null;
+  name: string;
+  /** A pod or Service drawn inside its workload's card. */
+  parent?: string;
+}
+
+export interface RcaTopologyEdge {
+  /** Card keys. */
+  source: string;
+  target: string;
+  kind: "calls" | "uses" | "runs_on";
+  sources: DependencySource[];
+}
+
+export interface RcaTopology {
+  /** Cards (no parent) and what sits inside them. */
+  nodes: RcaTopologyNode[];
+  edges: RcaTopologyEdge[];
+  /** More cards than the map keeps (60). */
+  truncated: boolean;
 }
 
 export interface RcaRankedService {
