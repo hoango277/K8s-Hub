@@ -23,6 +23,8 @@ const BOX_PAD = 6;
 const COL_GAP = 60;
 const ROW_GAP = 48;
 const PAD = 12;
+// Smallest scale the graph shrinks to before it scrolls: 12 px titles stay above 9 px.
+const MIN_SCALE = 0.75;
 
 // Accent bar per category — the same hues as the category badges.
 const BAR: Record<EventCategory, string> = Object.fromEntries(
@@ -221,26 +223,30 @@ export function CausalGraph({
     return m;
   }, [boxes]);
 
-  // A very wide row still scrolls sideways: bring the focused root to the middle,
+  // A graph a little wider than its column shrinks to fit (down to MIN_SCALE, still
+  // readable); a wider one scrolls sideways, and the focused root is brought to the middle
   // so "focus a cause" never needs a hunt across the graph.
   const root = path[0];
   useEffect(() => {
     const el = box.current;
     const at = root ? rowOf.get(root) : undefined;
     if (!el || !at || el.scrollWidth <= el.clientWidth) return;
+    const scale = el.scrollWidth / width;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ left: Math.max(0, at.b.x + BOX_W / 2 - el.clientWidth / 2), behavior: reduce ? "auto" : "smooth" });
-  }, [root, rowOf]);
+    el.scrollTo({
+      left: Math.max(0, (at.b.x + BOX_W / 2) * scale - el.clientWidth / 2),
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [root, rowOf, width]);
 
   return (
     <div ref={box} className="overflow-x-auto rounded-lg border bg-[var(--card)]">
       <svg
-        width={width}
-        height={height}
         viewBox={`0 0 ${width} ${height}`}
+        style={{ width: "100%", maxWidth: width, minWidth: Math.round(width * MIN_SCALE) }}
         role="group"
         aria-label={`Causal graph: ${events.length} events on ${boxes.size} resources, ${live.length} causal links. Causes on top, symptoms below.`}
-        className="mx-auto block"
+        className="mx-auto block h-auto"
       >
         <defs>
           <marker id="rca-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
