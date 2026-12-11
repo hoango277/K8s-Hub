@@ -56,13 +56,6 @@ def _infrastructure(e: Entity) -> bool:
     return e.namespace == "kube-system" or bool(_TELEMETRY.search(e.name))
 
 
-def _view_node(e: Entity, parent: Entity | None = None) -> dict[str, Any]:
-    # "id", not "key": the stored graph goes through redact_object, which
-    # blanks any string field named "key" (it may be a secret's value).
-    out = {"id": e.key, "kind": e.kind, "sub": e.sub, "namespace": e.namespace, "name": e.name}
-    return {**out, "parent": parent.key} if parent is not None else out
-
-
 def workload(ns: str, name: str, sub: str = "") -> Entity:
     return Entity("Workload", ns, name, sub)
 
@@ -249,94 +242,6 @@ class Topology:
                     visited.add(nxt.key)
                     frontier.append((nxt, d + 1))
         return seen
-
-    def view(
-        self, namespaces: set[str] | None, with_events: set[str], *, limit: int = 60, pods: int = 6
-    ) -> dict[str, Any]:
-        """What the diagnosis page draws as a service map (Kiali's workload graph, Dynatrace's
-        horizontal calls plus vertical "runs on"): workloads — the focus namespaces', or
-        cluster-wide those with events — with their pods and the Services in front of them,
-        one hop of calls each way, and any other entity with an event (node, ConfigMap, PVC).
-
-        `with_events`: keys of entities that have an event; cards (workloads and entities drawn
-        on their own) that have one are kept first when `limit` cuts. At most `pods` pods per
-        workload, those with events first.
-        """
-        cards = self._view_cards(namespaces, with_events)
-
-        def has_event(c: Entity) -> bool:
-            near = self._step(c, "pods") | self._step(c, "backed_by")
-            return bool(({c.key} | {n.key for n in near}) & with_events)
-
-        def outside(c: Entity) -> bool:
-            return namespaces is not None and c.namespace not in namespaces
-
-        ranked = sorted(cards.values(), key=lambda c: (not has_event(c), outside(c), c.key))
-        shown = ranked[:limit]
-        keys = {c.key for c in shown}
-        nodes = [_view_node(c) for c in shown]
-        card_of = {k: k for k in keys}
-        for c in shown:
-            if c.kind != "Workload":
-                continue
-            its = sorted(self._step(c, "pods"), key=lambda p: (p.key not in with_events, p.name))
-            for member in [*its[:pods], *sorted(self._step(c, "backed_by"), key=lambda s: s.name)]:
-                if member.key not in card_of:
-                    nodes.append(_view_node(member, c))
-                    card_of[member.key] = c.key
-        return {
-            "nodes": nodes,
-            "edges": self._view_edges(shown, card_of),
-            "truncated": len(ranked) > limit,
-        }
-
-    def _view_cards(self, namespaces: set[str] | None, with_events: set[str]) -> dict[str, Entity]:
-        cards: dict[str, Entity] = {}
-        if namespaces is not None:
-            cards |= {w.key: w for w in self.workloads_in(namespaces)}
-        for key in with_events:
-            e = self.entities.get(key)
-            if e is None:
-                continue
-            if e.kind in ("Workload", "Pod"):
-                owner = e if e.kind == "Workload" else self.pod_owner(e)
-                if owner is not None:
-                    cards[owner.key] = owner
-            elif e.kind == "Service":
-                behind = self._step(e, "backend_workloads")
-                cards |= {b.key: b for b in behind} if behind else {e.key: e}
-            else:
-                cards[e.key] = e
-        for w in [c for c in cards.values() if c.kind == "Workload"]:
-            near = self._step(w, "callee") | self._step(w, "caller")
-            for nxt in near | self._step(w, "calls_service"):
-                behind = self._step(nxt, "backend_workloads") if nxt.kind == "Service" else set()
-                target = min(behind, key=lambda b: b.key) if behind else nxt
-                cards.setdefault(target.key, target)
-        return cards
-
-    def _view_edges(self, shown: list[Entity], card_of: dict[str, str]) -> list[dict[str, Any]]:
-        """Calls between cards (with their sources), and workloads -> the node, ConfigMap,
-        Secret or PVC cards they run on or use."""
-        edges: dict[tuple[str, str, str], set[str]] = defaultdict(set)
-        for (caller, callee), sources in self.dependencies.items():
-            a, b = card_of.get(caller), card_of.get(callee)
-            if a and b and a != b:
-                edges[(a, b, "calls")] |= sources
-        via = {"ConfigMap": ("used_by", "uses"), "Secret": ("used_by", "uses"),
-               "PVC": ("mounted_by", "uses"), "Node": ("node_pods", "runs_on")}  # fmt: skip
-        for c in shown:
-            if c.kind not in via:
-                continue
-            relation, kind = via[c.kind]
-            for pod in self._step(c, relation):
-                owner = self.pod_owner(pod)
-                if owner is not None and owner.key in card_of:
-                    edges[(card_of[owner.key], c.key, kind)]
-        return [
-            {"source": a, "target": b, "kind": kind, "sources": sorted(src)}
-            for (a, b, kind), src in sorted(edges.items())
-        ]
 
     def dependencies_json(self) -> list[dict[str, Any]]:
         return [

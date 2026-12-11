@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessagesSquare, Network, Repeat, SearchX, Stethoscope, TriangleAlert, Workflow } from "lucide-react";
+import { MessagesSquare, Network, Repeat, SearchX, Stethoscope, TriangleAlert } from "lucide-react";
 
 import { CausalGraph, GraphLegend } from "@/components/rca/causal-graph";
 import { EventDetails } from "@/components/rca/event-details";
@@ -12,7 +12,6 @@ import { Hypotheses } from "@/components/rca/hypotheses";
 import { ReportPanel } from "@/components/rca/report-panel";
 import { Fold, PendingIcon, RunStatus, StepIcon, TRIGGER, clock, targetLabel, windowLabel } from "@/components/rca/shared";
 import { Timeline } from "@/components/rca/timeline";
-import { TopologyMap } from "@/components/rca/topology-map";
 import { ErrorPanel, LoadingRow, errorMessage } from "@/components/skills/shared";
 import { BackLink } from "@/components/ui/back-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -282,36 +281,6 @@ function Loaded({ run }: { run: RcaRun }) {
                 </section>
               )}
             </div>
-          )}
-
-          {graph && (
-            <section aria-labelledby="rca-map-title">
-              <h2 id="rca-map-title" className="mb-1 flex items-center gap-2 text-lg font-semibold">
-                <Workflow aria-hidden className="size-5" /> Service map
-              </h2>
-              <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-                The workloads around the incident with their pods and Services, callers on the left and what they call
-                on the right. A card takes the worst state of anything in it.
-              </p>
-              {graph.topology ? (
-                <TopologyMap
-                  topology={graph.topology}
-                  events={graph.events}
-                  edges={graph.edges}
-                  hypotheses={hyps}
-                  seeds={graph.seeds}
-                  focus={run.namespace}
-                  onSelectEvent={(id) => {
-                    selectEvent(id);
-                    document.getElementById("rca-graph")?.scrollIntoView({ block: "start" });
-                  }}
-                />
-              ) : (
-                <p className="rounded-lg border bg-[var(--card)] p-4 text-sm text-[var(--muted-foreground)]">
-                  This diagnosis was run before service maps were recorded. Run it again to see one.
-                </p>
-              )}
-            </section>
           )}
 
           <div className="space-y-1 border-t pt-3">

@@ -1010,21 +1010,12 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   zipkin, otel, opentelemetry, tempo, collector). Lần chạy trên `3b9b05c`: đã có cạnh `compose-post-service →
   user-service` (log) nhưng triệu chứng là `ErrorRateSpike` của `nginx-thrift`, chỉ biết gọi `kube-dns` và `jaeger`
   (tên dịch vụ nằm trong script Lua clone từ GitHub, không trong ConfigMap), nên luật dự phòng bị tắt.
-- **Bản đồ dịch vụ** trên trang Diagnosis (11/12/2026, đã triển khai lên lab1 bằng `2583448`): `graph.topology`
-  do `Topology.view()` dựng (workload của namespace chẩn đoán hoặc, cả cụm, những workload có sự kiện; Pod và Service
-  nằm trong thẻ workload; một bậc gọi mỗi chiều; node/ConfigMap/Secret/PVC có sự kiện thành thẻ riêng; tối đa 60 thẻ,
-  6 Pod mỗi thẻ). `frontend/src/components/rca/topology-map.tsx` vẽ SVG phân lớp trái → phải theo chiều gọi, vạch màu
-  của thẻ là trạng thái nặng nhất (nguyên nhân / triệu chứng / sự kiện khác / không có gì), cạnh gọi thấy được (metric,
-  trace, log) nét liền, cạnh khai báo (config) nét đứt, liên kết nhân quả giữa hai thẻ nét đứt màu nhấn; hai chế độ
-  "Around the incident" / "Everything"; chọn thẻ để làm nổi láng giềng và xem sự kiện. Run cũ không có `topology`.
-  Lỗi đã vá: `pipeline.py` lưu graph qua `redact_object`, hàm này che mọi trường chuỗi tên `key`, nên bản `2583448`
-  lưu khoá của mọi nút và mọi `entity` thành `[REDACTED]` và bản đồ gộp mọi thứ vào một thẻ. Nay trường đó tên `id`
-  (`_view_node`, `Event.to_json`), frontend tự dựng khoá từ kind/namespace/name (nên run đã lưu cũng vẽ đúng), test đi
-  qua `redact_object` như pipeline. Cạnh gọi chỉ khai báo trong cấu hình của một workload khai hơn 4 đích (sổ dịch vụ
-  dùng chung như `service-config.json` của SocialNetwork: 309 cạnh, mọi dịch vụ tới mọi dịch vụ) không vẽ mặc định, không
-  dùng để dàn cột hay chọn thẻ "Around the incident", chỉ hiện khi chọn hoặc trỏ vào thẻ (như Kiali, Grafana chỉ vẽ
-  lưu lượng thấy được).
-599 test qua.
+- Bản đồ dịch vụ riêng trên trang Diagnosis (`2583448`, `61dabcb`, `22a8f31`, 11/12/2026) đã gỡ theo yêu cầu người
+  dùng: một khung thứ hai bên cạnh đồ thị nhân quả không hợp lý; thực thể (Service, workload, Pod) sẽ được đưa vào chính
+  đồ thị nhân quả. Giữ lại một sửa của `61dabcb`: `Event.to_json` ghi khóa thực thể ở `entity.id` chứ không ở
+  `entity.key`, vì graph được lưu qua `redact_object`, hàm này che mọi trường chuỗi tên `key` (trước đó mọi
+  `entity.key` lưu trong CSDL là `[REDACTED]`, không ai đọc nên không lộ ra).
+598 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

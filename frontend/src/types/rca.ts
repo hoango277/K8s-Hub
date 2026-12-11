@@ -23,7 +23,7 @@ export interface RcaEntity {
   name: string;
   /** Real workload kind (Deployment…) when kind is "Workload". */
   sub: string;
-  /** "Workload/shop/api". Runs stored before 12/2026 lack it (their "key" field was redacted). */
+  /** "Workload/shop/api". Runs stored before 11/12/2026 lack it (their "key" field was redacted). */
   id?: string;
 }
 
@@ -76,35 +76,6 @@ export interface RcaGraph {
   dependencies?: RcaDependency[];
   /** Layer 1 — which service: Multi-source BARO's ranking. null = not run (whole-cluster run, or turned off); older runs lack it. */
   baro?: RcaServiceRanking | null;
-  /** The service map around the incident (Topology.view). Older runs lack it. */
-  topology?: RcaTopology | null;
-}
-
-export interface RcaTopologyNode {
-  /** "Pod/shop/api-7d9f-abcde". Older runs have a redacted "key" instead: build it from the parts. */
-  id?: string;
-  kind: string;
-  sub: string;
-  namespace: string | null;
-  name: string;
-  /** A pod or Service drawn inside its workload's card. */
-  parent?: string;
-}
-
-export interface RcaTopologyEdge {
-  /** Card keys. */
-  source: string;
-  target: string;
-  kind: "calls" | "uses" | "runs_on";
-  sources: DependencySource[];
-}
-
-export interface RcaTopology {
-  /** Cards (no parent) and what sits inside them. */
-  nodes: RcaTopologyNode[];
-  edges: RcaTopologyEdge[];
-  /** More cards than the map keeps (60). */
-  truncated: boolean;
 }
 
 export interface RcaRankedService {

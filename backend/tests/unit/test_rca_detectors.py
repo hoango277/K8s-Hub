@@ -16,7 +16,6 @@ from app.modules.rca import events_store, topology
 from app.modules.rca.detectors import Context, Found, changes, pods, spike, workloads
 from app.modules.rca.detectors.logs import new_templates
 from app.modules.rca.snapshot import Snapshot
-from app.modules.tools.redact import redact_object
 
 NS = "shop"
 T0 = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -173,39 +172,6 @@ def test_topology_links_pods_services_config_and_deleted_pods():
     # A pod seen only in event history still finds its Deployment by name.
     gone = topo.ensure_pod(NS, "api-7d9f-zzzzz")
     assert topo.pod_owner(gone) and topo.pod_owner(gone).name == "api"
-
-
-def test_view_draws_workloads_with_their_pods_services_and_calls():
-    """The diagnosis page's service map: web calls api; api's pod crash-loops and the
-    ConfigMap it reads was edited."""
-    snap = Snapshot(T0)
-    web = deployment("web")
-    web["metadata"]["annotations"] = {topology.DEPENDS_ON_ANNOTATION: "api"}
-    snap.deployments = [web, deployment("api"), deployment("idle")]
-    snap.replicasets = [rs("api-7d9f", "api", 2, -10, "api:2")]
-    p = pod("api-7d9f-abcde", "api-7d9f", "api")
-    p["spec"]["containers"][0]["envFrom"] = [{"configMapRef": {"name": "api-config"}}]
-    snap.pods = [p]
-    snap.services = [{"metadata": {"name": "api"}, "spec": {"selector": {"app": "api"}}}]
-    topo = topology.build(namespaced(snap))
-    events = {f"Pod/{NS}/api-7d9f-abcde", f"ConfigMap/{NS}/api-config"}
-
-    # Read back as the pipeline stores it: through redact_object, which must
-    # leave the ids alone (a field named "key" would come back "[REDACTED]").
-    view = redact_object(topo.view({NS}, events))
-    nodes = {n["id"]: n for n in view["nodes"]}
-    assert len(nodes) == len(view["nodes"])
-    assert nodes[f"Pod/{NS}/api-7d9f-abcde"]["parent"] == f"Workload/{NS}/api"
-    assert nodes[f"Service/{NS}/api"]["parent"] == f"Workload/{NS}/api"
-    assert "parent" not in nodes[f"ConfigMap/{NS}/api-config"]
-    edges = {(e["source"], e["target"], e["kind"]): e["sources"] for e in view["edges"]}
-    assert edges[(f"Workload/{NS}/web", f"Workload/{NS}/api", "calls")] == ["annotation"]
-    assert (f"Workload/{NS}/api", f"ConfigMap/{NS}/api-config", "uses") in edges
-    # Cut to two cards: the ones with events come first, the idle workload goes.
-    small = topo.view({NS}, events, limit=2)
-    cards = {n["id"] for n in small["nodes"] if "parent" not in n}
-    assert small["truncated"] and f"Workload/{NS}/idle" not in cards
-    assert f"Workload/{NS}/api" in cards
 
 
 def test_depends_on_annotation_adds_call_edges():
