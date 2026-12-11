@@ -60,20 +60,24 @@ def _matches(selector: dict[str, str], labels: dict[str, str]) -> bool:
     return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
 
 
-# In a log line a bare name is a host when the line says so: "<Host: user-service Port:
-# 9090>" (Thrift), "host=db", "addr: cache", "connect to x", "dial tcp x".
+# A bare name is a host when the text says so: "<Host: user-service Port: 9090>" (a Thrift
+# log line), "host=db", `"addr": "user-service"` (SocialNetwork's service-config.json, read
+# by every service to find the others), "connect to x", "dial tcp x".
 _LABELLED_HOST = re.compile(
-    r"\b(?:host(?:name)?|addr(?:ess)?|server|upstream|endpoint)\s*[:=]\s*\"?"
+    r"\b(?:host(?:name)?|addr(?:ess)?|server|upstream|endpoint)\"?\s*[:=]\s*\"?"
     r"([a-z0-9][a-z0-9.-]*[a-z0-9])"
     r"|\b(?:connect(?:ing|ed)?\s+to|dial(?:ing)?(?:\s+tcp)?)\s+\"?([a-z0-9][a-z0-9.-]*[a-z0-9])",
     re.I,
 )
 
 
+def labelled_hosts(text: str) -> set[str]:
+    return {(a or b).lower().rstrip(".") for a, b in _LABELLED_HOST.findall(text)}
+
+
 def hosts_in_log(line: str) -> set[str]:
     """Hosts a log line names: the forms of candidate_hosts, and bare names after a label."""
-    labelled = {a or b for a, b in _LABELLED_HOST.findall(line)}
-    return candidate_hosts(line) | {h.lower().rstrip(".") for h in labelled}
+    return candidate_hosts(line) | labelled_hosts(line)
 
 
 def candidate_hosts(value: str, var_name: str | None = None) -> set[str]:
@@ -336,7 +340,7 @@ def _config_dependencies(
         # Mounted config files: only dotted/URL/host:port forms, no variable names.
         pairs += [(None, v) for v in configmaps.get((ns, name or ""), {}).values()]
     for var, value in pairs:
-        for host in candidate_hosts(value[:4000], var):
+        for host in candidate_hosts(value[:4000], var) | labelled_hosts(value[:4000]):
             svc = topo.resolve_host(host, ns)
             if svc is not None:
                 topo.add_dependency(w, svc, "config")

@@ -20,7 +20,9 @@ from app.modules.tools.schema import Category, Danger, ToolSpec
 
 _POD_PREFIX = re.compile(r"^[a-z0-9]([-a-z0-9]{0,62})?$")
 _LABEL_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-ERROR_PATTERN = "(?i)(error|exception|fatal|panic|traceback|failed)"
+# "Connection refused" / "unreachable" say a call failed even without the word "error"
+# (Thrift: "TSocket::open() connect() <Host: user-service Port: 9090>: Connection refused").
+ERROR_PATTERN = "(?i)(error|exception|fatal|panic|traceback|failed|refused|unreachable)"
 MAX_LINE = 400
 MAX_TOTAL = 7000
 

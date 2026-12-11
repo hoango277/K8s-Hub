@@ -184,6 +184,37 @@ def test_depends_on_annotation_adds_call_edges():
     assert {e.name for e in callees} == {"api", "db"}
 
 
+def test_a_mounted_service_config_names_the_services_it_calls():
+    """SocialNetwork mounts service-config.json, {"user-service": {"addr": "user-service",
+    "port": 9090}, ...}, into its services: whom they call is written there."""
+    snap = Snapshot(T0)
+    front = deployment("nginx-thrift")
+    front["spec"]["template"]["spec"] = {
+        "volumes": [{"name": "cfg", "configMap": {"name": "service-config"}}],
+        "containers": [{"name": "app"}],
+    }
+    snap.deployments = [front, deployment("user-service")]
+    snap.services = [{"metadata": {"name": "user-service"},
+                      "spec": {"selector": {"app": "user-service"}}}]  # fmt: skip
+    config = ('{"user-service": {"addr": "user-service", "port": 9090}, '
+              '"jaeger": {"host": "localhost"}}')  # fmt: skip
+    snap.configmaps = [
+        {"metadata": {"name": "service-config"}, "data": {"service-config.json": config}}
+    ]
+    topo = topology.build(namespaced(snap))
+    called = topo.related(topology.workload(NS, "nginx-thrift"), "calls_service")
+    assert {e.name for e in called} == {"user-service"}
+
+
+def test_connection_refused_is_an_error_line():
+    import re
+
+    from app.modules.tools.builtin.logs import ERROR_PATTERN
+
+    line = "TSocket::open() connect() <Host: user-service Port: 9090>: Connection refused"
+    assert re.search(ERROR_PATTERN, line)
+
+
 # --- pods ---------------------------------------------------------------------------
 
 

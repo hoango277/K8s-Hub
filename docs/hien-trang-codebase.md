@@ -1001,7 +1001,12 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   `addr: x`, `connect to x`, `dial tcp x`). Bài `k8s_target_port` (SocialNetwork, lần chạy trên `1fcb160`): targetPort
   của `user-service` 9090 → 9999; không có sự kiện nào trên Service, log `TSocket::open() connect() <Host: user-service
   Port: 9090>: Connection refused` không được đọc thành cạnh gọi, nên `ErrorRateSpike` của `nginx-thrift` thành gốc.
-595 test qua.
+- Cấu hình gắn vào Pod: giá trị sau nhãn `host`/`addr`/`server`/`upstream`/`endpoint` (kể cả dạng JSON `"addr": "x"`)
+  là tên máy (`topology.labelled_hosts`, dùng cho cả env và tệp mount). SocialNetwork gắn `service-config.json`
+  (`"addr": "user-service"`...) vào các dịch vụ: lần chạy trên `26d05ad` đã có `ServiceChange` của `user-service` nhưng
+  `nginx-thrift` chỉ có cạnh tới `jaeger`, `kube-dns`, nên không cạnh nào nối hai sự kiện. `ERROR_PATTERN` thêm
+  `refused`, `unreachable`: dòng `... <Host: user-service ...>: Connection refused` không có chữ error/failed.
+597 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
