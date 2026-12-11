@@ -76,6 +76,30 @@ export interface RcaGraph {
   dependencies?: RcaDependency[];
   /** Layer 1 — which service: Multi-source BARO's ranking. null = not run (whole-cluster run, or turned off); older runs lack it. */
   baro?: RcaServiceRanking | null;
+  /** The graph events' resources and how they are joined, for the causal graph's boxes. Older runs lack it. */
+  resources?: RcaResources | null;
+}
+
+export interface RcaResource {
+  /** "Workload/shop/api", as `Entity.key`. */
+  id: string;
+  kind: string;
+  sub: string;
+  namespace: string | null;
+  name: string;
+}
+
+export interface RcaResourceLink {
+  source: string;
+  target: string;
+  kind: "owns" | "selects" | "calls" | "runs_on" | "uses";
+  /** For calls: what saw them (config, metric, trace, log, annotation). */
+  sources: DependencySource[];
+}
+
+export interface RcaResources {
+  nodes: RcaResource[];
+  links: RcaResourceLink[];
 }
 
 export interface RcaRankedService {

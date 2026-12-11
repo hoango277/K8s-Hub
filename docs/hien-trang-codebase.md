@@ -1015,7 +1015,15 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   đồ thị nhân quả. Giữ lại một sửa của `61dabcb`: `Event.to_json` ghi khóa thực thể ở `entity.id` chứ không ở
   `entity.key`, vì graph được lưu qua `redact_object`, hàm này che mọi trường chuỗi tên `key` (trước đó mọi
   `entity.key` lưu trong CSDL là `[REDACTED]`, không ai đọc nên không lộ ra).
-598 test qua.
+- **Đồ thị nhân quả theo tài nguyên** (11/12/2026): `Topology.resources()` lưu ở `graph.resources` các tài nguyên của
+  sự kiện trong đồ thị và những gì nối chúng: workload sở hữu Pod, workload sau Service, tối đa 4 workload đã biết gọi
+  tới một workload có triệu chứng (bỏ DNS và bộ thu trace), cùng các cạnh owns/selects/calls/runs_on/uses giữa chúng
+  (tối đa 40 hộp). `frontend/src/components/rca/causal-graph.tsx` vẽ mỗi tài nguyên là một hộp chứa các sự kiện của nó
+  (màu theo nhóm), mũi tên nhân quả nối dòng sự kiện nguyên nhân với dòng hệ quả, đường xám nối các hộp (nét đứt: gọi chỉ
+  khai báo trong cấu hình); hộp xếp theo độ sâu nhân quả (nguyên nhân ở trên), hộp không có sự kiện lấy hàng của hộp nó
+  nối tới, workload gọi tới xuống một hàng. Chế độ "Path of #k" vẫn chỉ lấy sự kiện trên chuỗi, nhưng mỗi hộp liệt kê đủ
+  sự kiện của tài nguyên đó (mờ nếu ngoài chuỗi). Run cũ không có `resources`: hộp chỉ gồm tài nguyên của sự kiện.
+599 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

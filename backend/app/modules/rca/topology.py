@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from typing import Any
 
 from app.modules.rca.model import Entity
@@ -54,6 +55,18 @@ _TELEMETRY = re.compile(r"(?:^|-)(?:jaeger|zipkin|otel|opentelemetry|tempo|colle
 def _infrastructure(e: Entity) -> bool:
     """The cluster's own services (kube-system: DNS) and trace/telemetry collectors."""
     return e.namespace == "kube-system" or bool(_TELEMETRY.search(e.name))
+
+
+# The causal graph's resource boxes (Topology.resources): at most this many callers of
+# a workload with a symptom, and this many boxes in all once callers are added.
+_CALLERS_SHOWN = 4
+_RESOURCES_SHOWN = 40
+
+
+def _resource_node(e: Entity) -> dict[str, Any]:
+    # "id", not "key": the stored graph goes through redact_object, which blanks
+    # every string field named "key".
+    return {"id": e.key, "kind": e.kind, "sub": e.sub, "namespace": e.namespace, "name": e.name}
 
 
 def workload(ns: str, name: str, sub: str = "") -> Entity:
@@ -248,6 +261,87 @@ class Topology:
             {"caller": caller, "callee": callee, "sources": sorted(sources)}
             for (caller, callee), sources in sorted(self.dependencies.items())
         ]
+
+    def resources(
+        self, entities: Iterable[Entity], symptoms: Iterable[Entity]
+    ) -> dict[str, Any]:
+        """The resources of the causal graph's events and how they are joined.
+
+        The diagnosis page draws one box per resource with its events inside. Beyond
+        the events' own resources this adds only what joins them or tells where a
+        failure reaches: the workload owning a pod, the workloads behind a Service,
+        and the known callers of a workload with a symptom (who sees it next).
+        """
+        boxes: dict[str, Entity] = {}
+        links: dict[tuple[str, str, str], set[str]] = {}
+
+        def box(e: Entity) -> Entity:
+            e = self.entities.get(e.key, e)
+            return boxes.setdefault(e.key, e)
+
+        def join(src: Entity, kind: str, dst: Entity, sources: Iterable[str] = ()) -> None:
+            links.setdefault((src.key, dst.key, kind), set()).update(sources)
+
+        for e in entities:
+            box(e)
+        for e in list(boxes.values()):
+            if e.kind == "Pod" and (owner := self.pod_owner(e)) is not None:
+                join(box(owner), "owns", e)
+            elif e.kind == "Service":
+                for w in sorted(self._step(e, "backend_workloads"), key=lambda w: w.key):
+                    join(e, "selects", box(w))
+        for e in list(boxes.values()):
+            if e.kind == "Workload":
+                for svc in self._step(e, "backed_by"):
+                    if svc.key in boxes:
+                        join(svc, "selects", e)
+            elif e.kind == "Pod":
+                owner = self.pod_owner(e)
+                for node in self._step(e, "node"):
+                    if node.key in boxes:
+                        join(e, "runs_on", node)
+                for used in self._step(e, "config") | self._step(e, "volume"):
+                    if used.key in boxes:
+                        join(owner if owner is not None and owner.key in boxes else e, "uses", used)
+
+        hit: set[Entity] = set()
+        for s in symptoms:
+            s = self.entities.get(s.key, s)
+            if s.kind == "Pod" and (owner := self.pod_owner(s)) is not None:
+                hit.add(owner)
+            elif s.kind == "Service":
+                hit |= self._step(s, "backend_workloads")
+            elif s.kind == "Workload":
+                hit.add(s)
+        for w in sorted(hit, key=lambda e: e.key):
+            callers = sorted(
+                (c for c in self._step(w, "caller") if not _infrastructure(c)), key=lambda e: e.key
+            )
+            for c in callers[:_CALLERS_SHOWN]:
+                if c.key not in boxes and len(boxes) >= _RESOURCES_SHOWN:
+                    break
+                box(c)
+
+        # Calls between the boxes, with what saw them; a call to a Service lands on
+        # its box, or on the workloads behind it.
+        for (caller, callee), sources in sorted(self.dependencies.items()):
+            if caller not in boxes:
+                continue
+            if callee in boxes:
+                join(boxes[caller], "calls", boxes[callee], sources)
+                continue
+            target = self.entities.get(callee)
+            if target is not None and target.kind == "Service":
+                for w in self._step(target, "backend_workloads"):
+                    if w.key in boxes and w.key != caller:
+                        join(boxes[caller], "calls", boxes[w.key], sources)
+        return {
+            "nodes": [_resource_node(e) for e in boxes.values()],
+            "links": [
+                {"source": s, "target": t, "kind": kind, "sources": sorted(src)}
+                for (s, t, kind), src in sorted(links.items())
+            ],
+        }
 
     def ensure_pod(self, namespace: str, name: str) -> Entity:
         """The pod, linked to its owner even when it no longer exists.

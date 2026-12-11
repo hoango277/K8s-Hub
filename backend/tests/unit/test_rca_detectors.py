@@ -16,6 +16,7 @@ from app.modules.rca import events_store, topology
 from app.modules.rca.detectors import Context, Found, changes, pods, spike, workloads
 from app.modules.rca.detectors.logs import new_templates
 from app.modules.rca.snapshot import Snapshot
+from app.modules.tools.redact import redact_object
 
 NS = "shop"
 T0 = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -172,6 +173,34 @@ def test_topology_links_pods_services_config_and_deleted_pods():
     # A pod seen only in event history still finds its Deployment by name.
     gone = topo.ensure_pod(NS, "api-7d9f-zzzzz")
     assert topo.pod_owner(gone) and topo.pod_owner(gone).name == "api"
+
+
+def test_resources_box_the_events_with_what_joins_them_and_who_calls_the_symptom():
+    """The causal graph's boxes: api's pod can't be scheduled and its Service has no
+    endpoints. The pod's workload and the Service's are drawn, and web, which calls api,
+    sees the failure next; db (no event, calls nobody hit) is left out."""
+    snap = Snapshot(T0)
+    web = deployment("web")
+    web["metadata"]["annotations"] = {topology.DEPENDS_ON_ANNOTATION: "api"}
+    snap.deployments = [web, deployment("api"), deployment("db")]
+    snap.replicasets = [rs("api-7d9f", "api", 2, -10, "api:2")]
+    snap.pods = [pod("api-7d9f-abcde", "api-7d9f", "api")]
+    snap.services = [{"metadata": {"name": "api"}, "spec": {"selector": {"app": "api"}}}]
+    topo = topology.build(namespaced(snap))
+    stuck = topo.entities[f"Pod/{NS}/api-7d9f-abcde"]
+    svc = topo.entities[f"Service/{NS}/api"]
+
+    # Read back as the pipeline stores the graph: through redact_object, which blanks
+    # string fields named "key" — the ids must survive it.
+    out = redact_object(topo.resources([stuck, svc], [svc]))
+    assert {n["id"] for n in out["nodes"]} == {
+        stuck.key, svc.key, f"Workload/{NS}/api", f"Workload/{NS}/web"
+    }
+    links = {(x["source"], x["target"], x["kind"]): x["sources"] for x in out["links"]}
+    assert (f"Workload/{NS}/api", stuck.key, "owns") in links
+    assert (svc.key, f"Workload/{NS}/api", "selects") in links
+    # web calls the Service, whose box is drawn: the call lands there.
+    assert links[(f"Workload/{NS}/web", svc.key, "calls")] == ["annotation"]
 
 
 def test_depends_on_annotation_adds_call_edges():

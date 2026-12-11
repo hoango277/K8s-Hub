@@ -254,11 +254,15 @@ function Loaded({ run }: { run: RcaRun }) {
                     )}
                   </div>
                   <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-                    Causes on top, symptoms below. Select an event for its evidence.
+                    Each box is a resource with the events seen on it. Causes on top, symptoms below. Select an
+                    event for its evidence.
                   </p>
                   <CausalGraph
                     events={shown}
+                    context={inGraph}
                     edges={graph?.edges ?? []}
+                    resources={graph?.resources}
+                    focus={run.namespace}
                     ranks={ranks}
                     path={path}
                     selected={selected}
