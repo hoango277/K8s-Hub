@@ -444,6 +444,30 @@ def test_spike_needs_a_clear_jump_over_baseline():
     assert hit and hit[0] == 12 and hit[1] == 2.0
 
 
+def test_fill_steps_puts_zero_where_there_is_no_sample():
+    from app.modules.rca.detectors import fill_steps
+
+    filled = fill_steps([(60.0, 3.0), (90.0, 1.0)], start=0.0, end=105.0, step=15)
+    assert filled == [(0.0, 0.0), (15.0, 0.0), (30.0, 0.0), (45.0, 0.0), (60.0, 3.0),
+                      (75.0, 0.0), (90.0, 1.0), (105.0, 0.0)]  # fmt: skip
+    assert fill_steps([], 0.0, 60.0, 15) == []
+
+
+def test_error_lines_of_a_pod_quiet_before_are_a_step_up():
+    """AIOpsLab wrong_bin_usage on lab1: frontend logged no error line, then about 100 every
+    15 s once profile ran the wrong binary. Loki returns only the counts after the fault."""
+    from app.modules.rca.detectors.logs import count_step, error_step_up
+
+    step = count_step(6)
+    assert step == 15
+    after = [(float(t), 100.0) for t in range(240, 361, step)]
+    points, hit = error_step_up(after, 0.0, 360.0, step)
+    assert len(points) == 25 and points[0] == (0.0, 0.0)
+    assert hit is not None and points[hit[0]][0] == 240.0
+    stray = [(float(t), 1.0) for t in range(0, 361, 60)]  # one error line now and then
+    assert error_step_up(stray, 0.0, 360.0, step)[1] is None
+
+
 def test_a_tenfold_latency_step_under_200ms_is_a_latency_spike():
     """Sock Shop's carts under a Chaos Mesh CPU stress: p95 0.018 s -> 0.185 s. The old 200 ms
     floor missed it; a step that stays under 50 ms is still ignored."""

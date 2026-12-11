@@ -28,6 +28,7 @@ from app.modules.rca.detectors import (
     Context,
     Found,
     change_point,
+    fill_steps,
     from_unix,
     hhmm,
     series_values,
@@ -39,7 +40,7 @@ from app.modules.tools.builtin.logs import ERROR_PATTERN
 MAX_PODS = 5
 MAX_LINES = 300
 MAX_TEMPLATES = 3
-MIN_LINES_PER_STEP = 5
+MIN_LINES_PER_MINUTE = 5
 BASELINE_HOURS = 6
 MAX_CRASHING_PODS = 5
 
@@ -103,24 +104,38 @@ async def _lines(ctx: Context, ns: str, pod: str, minutes: int, end: float) -> l
     )
 
 
+def count_step(minutes: int) -> int:
+    """Seconds per count: 15 s like the metric detectors, so a 6-minute window has 24 counts
+    (a change needs 3 on each side) and a spike's start is known to 15 s, not a minute."""
+    return max(15, minutes * 60 // 120)
+
+
+def error_step_up(
+    points: list[tuple[float, float]], start: float, end: float, step: int
+) -> tuple[list[tuple[float, float]], tuple[int, float, float] | None]:
+    """The error-line counts of one pod over the whole window (0 where Loki has no sample),
+    and where they step up: a change point, else a burst."""
+    points = fill_steps(points, start, end, step)
+    least = max(2.0, MIN_LINES_PER_MINUTE * step / 60)
+    return points, change_point(points, min_absolute=least) or spike(points, min_absolute=least)
+
+
 async def _spikes(ctx: Context, found: Found) -> set[tuple[str, str]]:
-    step = max(60, ctx.minutes * 60 // 60)
+    step = count_step(ctx.minutes)
+    end = ctx.end.timestamp()
     series = await loki.metric_range(
         _COUNT.format(ns=ctx.namespace_regex(), rx=ERROR_PATTERN, step=step),
         minutes=ctx.minutes,
         step_seconds=step,
-        end=ctx.end.timestamp(),
+        end=end,
     )
     hits = []
     for s in series:
         labels = s.get("metric") or {}
         ns, pod = labels.get("namespace", ""), labels.get("pod")
-        points = series_values(s)
-        hit = None
-        if pod:
-            hit = change_point(points, min_absolute=MIN_LINES_PER_STEP) or spike(
-                points, min_absolute=MIN_LINES_PER_STEP
-            )
+        if not pod:
+            continue
+        points, hit = error_step_up(series_values(s), end - ctx.minutes * 60, end, step)
         if hit:
             hits.append((ns, pod, points, hit))
     hits.sort(key=lambda x: -x[3][2])

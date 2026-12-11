@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 10/12/2026 (lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 11/12/2026 (lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -979,7 +979,13 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   ngưỡng dài hơn 4 mẫu mới tách đợt). s01 của `20261210-final4`: đuôi throttling của ca trước ở mẫu đầu, yên 3 phút, rồi
   stress CPU; tính từ đuôi thì throttling bắt đầu 4 phút 45 giây trước độ trễ nên không giải thích được gì. Bộ nhớ vẫn
   lấy lần vượt đầu tiên (sau OOM kill bộ nhớ tụt rồi tăng lại; đợt đầu là đợt giết container).
-589 test qua.
+- Bước đếm không có mẫu là 0 (`detectors.fill_steps`, 11/12/2026). Loki không trả mẫu cho bước không có dòng lỗi
+  nào, và chuỗi 5xx của workload chưa từng trả 5xx thì chưa tồn tại. Bài `wrong_bin_usage` của AIOpsLab trên lab1:
+  `frontend` từ 0 lên khoảng 400 dòng lỗi mỗi phút, Loki trả 2 mẫu, detector log không thấy bước nhảy nên lượt chẩn
+  đoán rỗng. Detector log nay đếm theo bước 15 giây (`logs.count_step`, như detector metrics), điền 0 cho mọi bước
+  của cửa sổ, ngưỡng tối thiểu là 5 dòng mỗi phút quy theo bước (ít nhất 2 dòng mỗi bước). Tỷ lệ 5xx
+  (`metrics._ERRORS`) có tử số `... or <tổng> * 0` nên là 0 thay vì không có mẫu.
+591 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật

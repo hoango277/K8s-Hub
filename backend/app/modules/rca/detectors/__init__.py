@@ -185,6 +185,29 @@ def series_values(series: dict[str, Any]) -> list[tuple[float, float]]:
     return out
 
 
+def fill_steps(
+    points: list[tuple[float, float]], start: float, end: float, step: int
+) -> list[tuple[float, float]]:
+    """Every step from `start` to `end`, 0 where the series has no sample.
+
+    A step with nothing to count has no sample at all: Loki's count_over_time over a pod
+    with no error line, or a 5xx series that doesn't exist yet. A pod quiet before a fault
+    then has only its samples after it (AIOpsLab wrong_bin_usage: frontend 0 -> 400 error
+    lines a minute gave two samples), and no step up can be found without the zeros before.
+    The grid follows the samples' own timestamps.
+    """
+    if not points:
+        return []
+    have = {round(t, 3): v for t, v in points}
+    first = points[0][0]
+    t = first - ((first - start) // step) * step
+    out = []
+    while t <= end + 1e-6:
+        out.append((t, have.get(round(t, 3), 0.0)))
+        t += step
+    return out
+
+
 def first_at_or_above(points: Sequence[tuple[float, float]], threshold: float) -> int | None:
     return next((i for i, (_, v) in enumerate(points) if v >= threshold), None)
 

@@ -68,12 +68,13 @@ _THROTTLE = (
 )
 _BEYLA = 'http_server_request_duration_seconds{suffix}{{k8s_namespace_name=~"{ns}"{extra}}}'
 _WL = "(k8s_namespace_name, k8s_deployment_name)"
+_ALL = f"sum by {_WL} (rate(" + _BEYLA.format(suffix="_count", ns="{ns}", extra="") + "[1m]))"
+# A workload that never answered 5xx has no 5xx series: "or all * 0" makes its share 0
+# instead of no sample, so the first errors after a quiet start are a step up from 0.
 _ERRORS = (
-    f"sum by {_WL} (rate("
+    f"(sum by {_WL} (rate("
     + _BEYLA.format(suffix="_count", ns="{ns}", extra=', http_response_status_code=~"5.."')
-    + f"[1m])) / sum by {_WL} (rate("
-    + _BEYLA.format(suffix="_count", ns="{ns}", extra="")
-    + "[1m]))"
+    + f"[1m])) or {_ALL} * 0) / {_ALL}"
 )
 _LATENCY = (
     "histogram_quantile(0.95, sum by (k8s_namespace_name, k8s_deployment_name, le) (rate("
