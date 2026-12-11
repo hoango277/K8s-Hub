@@ -1020,7 +1020,10 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   Lỗi đã vá: `pipeline.py` lưu graph qua `redact_object`, hàm này che mọi trường chuỗi tên `key`, nên bản `2583448`
   lưu khoá của mọi nút và mọi `entity` thành `[REDACTED]` và bản đồ gộp mọi thứ vào một thẻ. Nay trường đó tên `id`
   (`_view_node`, `Event.to_json`), frontend tự dựng khoá từ kind/namespace/name (nên run đã lưu cũng vẽ đúng), test đi
-  qua `redact_object` như pipeline.
+  qua `redact_object` như pipeline. Cạnh gọi chỉ khai báo trong cấu hình của một workload khai hơn 4 đích (sổ dịch vụ
+  dùng chung như `service-config.json` của SocialNetwork: 309 cạnh, mọi dịch vụ tới mọi dịch vụ) không vẽ mặc định, không
+  dùng để dàn cột hay chọn thẻ "Around the incident", chỉ hiện khi chọn hoặc trỏ vào thẻ (như Kiali, Grafana chỉ vẽ
+  lưu lượng thấy được).
 599 test qua.
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch

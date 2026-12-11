@@ -138,6 +138,22 @@ function linksOf(topology: RcaTopology, edges: RcaEdge[], events: Map<string, Rc
   return links;
 }
 
+/**
+ * Declared calls of a workload that declares more than MAX_DECLARED. Such a config is a shared
+ * service registry mounted everywhere (SocialNetwork's service-config.json names every service):
+ * it says who may be called, not who calls whom, and drawing it buries the calls that were seen
+ * under an all-to-all mesh. Service-map tools draw observed traffic only (Kiali, Grafana's
+ * service graph, Datadog); these show for the selected or hovered card alone.
+ */
+const MAX_DECLARED = 4;
+
+function foldedOf(links: Link[]): Set<Link> {
+  const declared = links.filter((l) => l.kind === "calls" && !l.observed);
+  const fan = new Map<string, number>();
+  for (const l of declared) fan.set(l.from, (fan.get(l.from) ?? 0) + 1);
+  return new Set(declared.filter((l) => (fan.get(l.from) ?? 0) > MAX_DECLARED));
+}
+
 /** Layers by call depth (longest path from the cards nobody calls); unconnected cards apart. */
 function layout(keys: string[], links: Link[], cards: Map<string, Card>) {
   const shown = new Set(keys);
@@ -220,6 +236,10 @@ export function TopologyMap({
     [topology, events, hypotheses, seeds],
   );
   const links = useMemo(() => linksOf(topology, edges, byId, cardOf), [topology, edges, byId, cardOf]);
+  const folded = useMemo(() => foldedOf(links), [links]);
+  // What the layout and the incident view are built from: everything but the folded calls, so
+  // selecting a card adds lines without moving the cards.
+  const base = useMemo(() => links.filter((l) => !folded.has(l)), [links, folded]);
   const [whole, setWhole] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -228,19 +248,21 @@ export function TopologyMap({
   const incident = useMemo(() => {
     const hot = new Set([...cards.values()].filter((c) => c.status !== "ok").map((c) => entityKey(c.node)));
     const keep = new Set(hot);
-    for (const l of links) {
+    for (const l of base) {
       if (hot.has(l.from)) keep.add(l.to);
       if (hot.has(l.to)) keep.add(l.from);
     }
     return keep;
-  }, [cards, links]);
+  }, [cards, base]);
   const keys = useMemo(
     () => [...cards.keys()].filter((k) => whole || incident.size === 0 || incident.has(k)),
     [cards, whole, incident],
   );
-  const { placed, width, height, apartTop } = useMemo(() => layout(keys, links, cards), [keys, links, cards]);
-  const shownLinks = links.filter((l) => placed.has(l.from) && placed.has(l.to));
+  const { placed, width, height, apartTop } = useMemo(() => layout(keys, base, cards), [keys, base, cards]);
   const focusKey = hovered ?? selected;
+  const shownLinks = [...base, ...[...folded].filter((l) => l.from === focusKey || l.to === focusKey)].filter(
+    (l) => placed.has(l.from) && placed.has(l.to),
+  );
   const near = useMemo(() => {
     if (!focusKey) return null;
     const s = new Set([focusKey]);
@@ -262,6 +284,8 @@ export function TopologyMap({
         <p className="text-xs text-[var(--muted-foreground)]">
           {keys.length} of {cards.size} cards{topology.truncated ? " (the map stops at 60)" : ""}. Select one for its
           neighbours and events.
+          {folded.size > 0 &&
+            ` ${folded.size} calls declared in shared config (a workload naming more than ${MAX_DECLARED}) are drawn for the selected card only.`}
         </p>
         {incident.size > 0 && incident.size < cards.size && (
           <div role="group" aria-label="Map view" className="flex rounded-md border p-0.5">
