@@ -114,14 +114,18 @@ def _add_rollout(
     revision: Any,
     current: tuple[str, dict[str, Any]],
     previous: tuple[str, dict[str, Any]],
+    *,
+    created: bool = False,
 ) -> None:
-    """`current`/`previous`: (object name, object whose spec.template is the pod template)."""
+    """`current`/`previous`: (object name, object whose spec.template is the pod template).
+    `created`: the workload itself appeared in the window (no previous template)."""
     diff = diff_templates(previous[1], current[1])
+    what = f"{w.sub or w.kind} {w.name} created" if created else f"New rollout of {w.name}"
     found.add(
         "Rollout",
         w,
         at,
-        f"New rollout of {w.name} (revision {revision}): {_describe(diff)}",
+        f"{what} (revision {revision}): {_describe(diff)}",
         severity="info",
         evidence=[
             (
@@ -130,6 +134,8 @@ def _add_rollout(
                 at,
             )
         ],
+        created=created,
+        prior_factor=CREATED_FACTOR if created else 1.0,
         revision=revision,
         replicaset=current[0],
         previous_replicaset=previous[0],
@@ -165,9 +171,16 @@ def _rollouts(
             # Deployment, whose 0 → 1 scale-up is creation, not someone scaling
             # (seen in the evaluation: a fresh Deployment ranked "ScaleChange" #2).
             created[(ns, meta(rs)["name"])] = at  # type: ignore[assignment]
-            if i == 0:
-                continue  # nothing to diff against: a new Deployment, not a rollout
             revision = (meta(rs).get("annotations") or {}).get(REVISION)
+            if i == 0:
+                # A Deployment created in the window — or deleted and applied again, which
+                # leaves no older ReplicaSet (AIOpsLab wrong_bin_usage: profile re-applied
+                # with another binary). A change like a rollout, but a weaker suspect.
+                _add_rollout(
+                    found, workload(ns, deploy, "Deployment"), at, revision,  # type: ignore[arg-type]
+                    (meta(rs)["name"], rs), ("(none)", {}), created=True,
+                )  # fmt: skip
+                continue
             _add_rollout(
                 found, workload(ns, deploy, "Deployment"), at, revision,  # type: ignore[arg-type]
                 (meta(rs)["name"], rs), (meta(sets[i - 1])["name"], sets[i - 1]),

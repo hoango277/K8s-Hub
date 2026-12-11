@@ -27,7 +27,9 @@ B và C dùng chung công cụ nhưng ngược chiều: B **đọc** cụm của
    WWW 2025), chạy bằng mã của tác giả (`fse-baro`, `RCAEval`) trên metrics (Prometheus) và log (Loki).
 2. **Chuyện gì xảy ra trong Kubernetes** — đồ thị sự kiện kiểu Groot (ASE 2021). Luật nhân quả do nhóm viết, phát
    triển dựa trên tài liệu chính thức của Kubernetes (probe, resource limit, lập lịch, eviction, rollout, Service và
-   endpoint), tài liệu Argo CD và Helm, và cách Groot nối lỗi lan theo lời gọi giữa các dịch vụ.
+   endpoint), tài liệu Argo CD và Helm, và cách Groot nối lỗi lan theo lời gọi giữa các dịch vụ. Khi không biết một
+   workload gọi ai, thay đổi gần nhất của workload bên cạnh là nghi phạm yếu (thay đổi là nguyên nhân thường gặp nhất,
+   như Groot coi hoạt động của lập trình viên).
 3. **Kiểm chứng và báo cáo** — LLM đọc thêm log, trace qua công cụ trong ngân sách cố định, chọn bản sửa trong danh
    sách ứng viên.
 

@@ -165,6 +165,19 @@ class Topology:
                 for svc in self._edges.get((callee.key, "backed_by"), set())
             }
             return set(direct) | fronts
+        if relation == "unmapped_peers":
+            # Nothing seen of whom it calls (no Beyla client metrics, trace, config or log
+            # address): every workload next to it is a possible dependency. A known call
+            # graph disables this, so the "calls" rules alone decide.
+            if self._edges.get((entity.key, "callee")) or self._edges.get(
+                (entity.key, "calls_service")
+            ):
+                return set()
+            return {
+                self.entities[k]
+                for k in self.template_labels
+                if k != entity.key and self.entities[k].namespace == entity.namespace
+            }
         return set(self._edges.get((entity.key, relation), set()))
 
     def pod_owner(self, pod: Entity) -> Entity | None:
@@ -255,6 +268,7 @@ RELATIONS = {
     "scales": "autoscaler → the workload it scales",
     "callee_services": "workload → services it calls, directly or in front of called workloads",
     "hpa": "workload → its autoscaler",
+    "unmapped_peers": "workload whose calls are unknown → the other workloads of its namespace",
 }
 
 

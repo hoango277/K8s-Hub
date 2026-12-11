@@ -307,6 +307,24 @@ RULES += [
          "Calls to a service this workload calls fail"),
 ]  # fmt: skip
 
+# --- calls unknown: the change next door (AIOpsLab evaluation, 11/12/2026) ----------------
+# The calls rules need to know whom a workload calls. Apps whose traffic Beyla can't read
+# (old Go gRPC, Thrift) and that find each other through a registry (Consul) show no call at
+# all: on AIOpsLab wrong_bin_usage the frontend logged errors right after profile was
+# re-applied with another binary, and nothing linked the two. Then the latest change of a
+# workload next to it is the suspect, weakly; a known call graph switches this off.
+RULES += [
+    *[
+        Rule(f"{change.lower()}-unmapped-{effect.lower()}", change, effect, relation, 0.4,
+             "A workload next to this one changed just before, and whom this one calls is unknown",
+             max_lag=timedelta(minutes=10))
+        for change in ("Rollout", "ScaleChange")
+        for effect, relation in (("LogErrorSpike", "owner+unmapped_peers"),
+                                 ("ErrorRateSpike", "unmapped_peers"),
+                                 ("LatencySpike", "unmapped_peers"))
+    ],
+]  # fmt: skip
+
 # --- failures that travel along dependencies ----------------------------------------
 # A caller fails when something it depends on is down: its pods crash on start
 # ("can't connect to the database"), log errors, fail readiness, or its

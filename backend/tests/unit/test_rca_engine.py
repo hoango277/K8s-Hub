@@ -197,6 +197,35 @@ def test_a_throttled_dependency_explains_the_callers_latency():
     assert {"throttle-latency", "slow-callee-latency", "throttle-callee-latency"} <= rules
 
 
+def test_a_change_next_door_explains_errors_when_calls_are_unknown():
+    """AIOpsLab wrong_bin_usage on lab1: profile was re-applied with another binary, then the
+    frontend logged errors. Beyla read no gRPC call and nothing named profile, so no call edge
+    existed and the frontend's own errors came out as the root cause."""
+    snap = Snapshot(T0)
+    snap.deployments = [
+        {"metadata": {"name": n}, "spec": {"template": {"metadata": {"labels": {"app": n}}}}}
+        for n in ("frontend", "profile")
+    ]
+    snap.replicasets = [{"metadata": {"name": "frontend-1",
+                                      "ownerReferences": [{"kind": "Deployment", "name": "frontend"}]}}]
+    snap.pods = [{"metadata": {"name": "frontend-1-x", "labels": {"app": "frontend"},
+                               "ownerReferences": [{"kind": "ReplicaSet", "name": "frontend-1"}]},
+                  "spec": {"containers": [{"name": "app"}]}}]  # fmt: skip
+    topo = topology.build(namespaced(snap))
+    frontend, profile = (topology.workload(NS, n, "Deployment") for n in ("frontend", "profile"))
+    f = Found()
+    f.add("Rollout", profile, at(0), "Deployment profile created", created=True, prior_factor=0.4)
+    f.add("LogErrorSpike", Entity("Pod", NS, "frontend-1-x"), at(0.25), "100 error lines per 15s")
+    graph, _ = causality.build(f.all(), topo, WINDOW_START)
+    hyps = ranking.rank(graph)
+    assert hyps[0].event_id == f"Rollout:{profile.key}"
+    assert {e.rule for e in graph.edges} == {"rollout-unmapped-logerrorspike"}
+    # Once anything shows whom the frontend calls, the guess is off: the calls rules decide.
+    topo.add_dependency(frontend, Entity("Service", NS, "search"), "metric")
+    graph, _ = causality.build(f.all(), topo, WINDOW_START)
+    assert not graph.edges
+
+
 def test_errors_of_a_dependency_explain_the_callers_errors():
     f = Found()
     f.add("ErrorRateSpike", API, at(0), "api: 30% of requests failing")

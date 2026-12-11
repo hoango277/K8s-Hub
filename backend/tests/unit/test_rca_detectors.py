@@ -504,7 +504,13 @@ def test_first_replicaset_of_a_new_deployment_is_not_a_scale_change():
     ]
     found = run(snap, changes)
     assert f"ScaleChange:Workload/{NS}/store" not in found.events
-    assert f"Rollout:Workload/{NS}/store" not in found.events
+    # Its creation is a change — a weaker suspect than a rollout of something that was there.
+    # AIOpsLab wrong_bin_usage deletes a Deployment and applies it again with another binary:
+    # the only trace is a Deployment whose one ReplicaSet is new.
+    ev = found.events[f"Rollout:Workload/{NS}/store"]
+    assert ev.attrs["created"] is True and ev.attrs["prior_factor"] == changes.CREATED_FACTOR
+    assert ev.summary.startswith("Deployment store created")
+    assert ev.attrs["images"] == {"app": [None, "busybox"]}
 
 
 def test_scale_down_soon_after_creation_is_still_a_change():
