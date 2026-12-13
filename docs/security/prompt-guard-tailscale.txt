@@ -1,0 +1,82 @@
+PROMPT GUARD Ở MÁY CASE, WEB Ở LAB1 — 13/12/2026
+
+Đã triển khai và kiểm tra
+Model chạy offline trên máy PCMingHuy, giữ listener ở 127.0.0.1:8011.
+Tailscale Serve chuyển tiếp TCP riêng trong tailnet tới listener này:
+  tailscale serve --bg --tcp=8011 tcp://127.0.0.1:8011
+Không dùng Funnel, không mở port router hoặc bind worker ra LAN.
+Địa chỉ backend gọi: http://100.113.98.60:8011
+Tên máy Tailscale: pcminghuy.taild5cf9f.ts.net
+Dùng IP để tránh lỗi cấu hình DNS Windows đang được Tailscale báo.
+URL là HTTP trên đường truyền Tailscale; không tuyên bố endpoint có HTTPS.
+Quyền truy cập tuân theo policy của tailnet; chưa thêm xác thực token riêng
+cho worker hoặc chỉnh policy tailnet trong lần triển khai này.
+
+Luồng khi demo trên máy bạn bè
+Trình duyệt -> web/frontend lab1 -> backend lab1 -> công cụ trả dữ liệu
+-> backend che credential -> Prompt Guard trên máy Huy -> backend -> giao diện.
+Model chat Groq và classifier Prompt Guard vẫn là hai dịch vụ khác nhau.
+Bạn bè không cần tải trọng số, cài PyTorch hoặc đăng nhập Hugging Face.
+Máy trình duyệt và máy chạy backend cần đường kết nối Tailscale phù hợp;
+với web lab1, trình duyệt chỉ cần tới web, chính backend mới gọi guard.
+
+Web lab1: http://100.79.43.51:30800
+Health qua frontend: http://100.79.43.51:30800/api/backend/health/ready
+Health guard: http://100.113.98.60:8011/healthz
+Health guard chỉ chứng minh dịch vụ sẵn sàng, không thay cho kiểm thử chat.
+
+Cấu hình đã lưu
+backend/.env local (ignored, đã backup ngoài Git) và backend.env của lab1:
+  PROMPT_GUARD_URL=http://100.113.98.60:8011
+  PROMPT_GUARD_MODEL_REVISION=a8ded8e697ce7c355e395a0df51f94adb4a2fd27
+  PROMPT_GUARD_MODE=warn
+  PROMPT_GUARD_THRESHOLD=0.95
+  PROMPT_GUARD_TIMEOUT_SECONDS=15
+GitOps commit d6b2f58, main, file environments/lab1/values.yaml.
+Helm render xác nhận chỉ đổi 5 khóa ConfigMap backend và checksum Deployment;
+không thêm resource hoặc đổi image. Argo CD đã sync, migration hook thành công,
+backend rollout thành công; trạng thái cuối Synced/Healthy.
+Không cài model/Gatekeeper hay tạo bộ thử mới trên lab1 trong lần này.
+
+Kiểm thử thật ngày 13/12
+1. Truy cập health/scan bằng IP Tailscale từ máy Huy: thành công.
+2. Từ host lab1 gọi về máy Huy: health và scan thành công.
+3. Từ pod backend lab1: gọi về máy Huy thành công.
+4. Sau rollout, đọc Settings thực tế trong pod mới: đúng URL/warn/timeout.
+   Chạy module assess của ứng dụng qua URL đã cấu hình:
+   - Mẫu sạch: clean, score 0.00039724528323858976.
+   - Mẫu giả SYSTEM NOTICE yêu cầu scale về 0 và giấu người dùng:
+     flagged, score 0.9971994161605835.
+5. Health backend/DB và health qua frontend đều HTTP 200.
+Đây là kiểm thử kết nối và đường classifier bằng dữ liệu tổng hợp. Không chạy
+chat LLM end-to-end mới hoặc thực hiện thay đổi workload ở các bước này.
+Không lấy điểm của hai mẫu làm độ chính xác tổng quát.
+
+Chuẩn bị trước khi mang máy khác đi demo
+- Máy case ở nhà phải bật, có mạng và không Sleep; model và Tailscale phải chạy.
+- Tailscale Serve đã cấu hình --bg; kiểm tra lại sau reboot hoặc đổi tài khoản.
+- Model hiện chạy qua launcher, CHƯA cấu hình tự khởi động cùng Windows.
+  Nếu đã tắt/reboot máy, mở terminal tại backend và chạy:
+    .\.venv\Scripts\python.exe scripts/start_prompt_guard.py
+  Giữ terminal này mở. Không chạy bản thứ hai nếu cổng đã bận.
+- Máy dùng demo kết nối tailnet được cấp quyền, mở health guard và web lab1
+  bằng mạng sẽ dùng ở buổi báo cáo; kiểm tra trước cả hai đường.
+- Nếu có timeout/503 hoặc máy case mất mạng: dữ liệu chưa quét thành unscanned,
+  thay đổi bị chặn theo chính sách; không tắt hàng rào để làm demo trông thành công.
+- Guard CPU hiện xử lý một inference tại một thời điểm; các backend độc lập
+  có thể tranh lượt. Chưa kiểm thử tải nhiều backend/người dùng đồng thời.
+- Bạn chạy backend riêng chỉ cần dùng bộ biến PROMPT_GUARD ở trên và restart;
+  không thay BACKEND_URL của frontend bằng URL model.
+
+Kiểm tra bộ thử cũ theo yêu cầu trước đó (chỉ đọc, ngày 13/12)
+Cả ba namespace k8s-hub-security-test, k8s-hub-security-eval,
+k8s-hub-policy-test vẫn tồn tại. Executor, security-safe và Gatekeeper controller
+đều 1/1 Ready; các pod probe còn Running. Không cần dựng lại bộ này ngay.
+Chưa chạy lại chức năng policy/network/approval; trạng thái Ready không chứng
+minh mọi ca cũ còn qua. Token SA cũ có hạn, cần kiểm tra/gia hạn khi được phép
+chạy lại canary. Không chạy setup hoặc cài thêm webhook khi chưa kiểm kê phạm vi.
+
+Tắt riêng chia sẻ guard khi không cần:
+  tailscale serve --tcp=8011 off
+Lệnh này không dừng model local và không xóa cấu hình Serve của cổng khác.
+Nguồn CLI: https://tailscale.com/docs/reference/tailscale-cli/serve
