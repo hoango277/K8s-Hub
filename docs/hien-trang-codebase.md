@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 11/12/2026 (lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 15/12/2026 (lần 27: sửa hai lỗi phê duyệt — trigger bất biến của phiếu chặn xoá hội thoại, fix RCA do engineer bấm Propose tự chạy ở chế độ `auto`, xem mục 6; lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -814,7 +814,7 @@ xuất). Mọi vai trò xem được hàng đợi.
 - **Ghi chú trên thẻ:** đối tượng đã bị sửa tiếp thì có ghi chú (so `generation`, loại không có thì so
   `resourceVersion`); không còn gì để hoàn tác thì báo lý do và không tạo đề xuất.
 - **Đề xuất ngược:** đi qua `approval_service.propose_revert` → `propose` (dry-run + diff) với vai trò
-  `user`, nên **không bao giờ tự chạy**, kể cả `auto`. `source="revert"`, `reverts_id` trỏ về gốc,
+  `user` và `allow_auto_execute=False`, nên **không bao giờ tự chạy**, kể cả `auto`. `source="revert"`, `reverts_id` trỏ về gốc,
   `thread_id` của gốc (kết quả ghi vào đúng hội thoại). Mỗi thay đổi chỉ có một hoàn tác đang chờ hoặc
   đang chạy. Verify kiểu mới `reverted` (thứ khôi phục có mặt, thứ đã xoá đi rồi).
 - **API trả thêm:** `reverts_id`, `revert` (hoàn tác mới nhất, một truy vấn cho cả trang), `revertible`,
@@ -880,7 +880,7 @@ trước đây chèn nguyên văn vào tin nhắn vai trò *user*, nên một d�
 sách tool ghi, trước đó `scan()` ở RCA gọi thiếu nên tín hiệu `names_write_tool` không bao giờ bật), câu
 bị nghi được ghi `[flagged: …]`; báo cáo lưu `flagged_evidence` và trang chẩn đoán hiện khung đỏ
 "Possible prompt injection" nêu id bằng chứng. Tác động của loại tấn công này vốn bị `report.validate()`
-giới hạn (bản sửa phải là ứng viên, đề xuất từ RCA luôn vai trò `user`) — rủi ro là báo cáo sai, không
+giới hạn (bản sửa phải là ứng viên, đề xuất từ RCA không bao giờ tự chạy) — rủi ro là báo cáo sai, không
 phải lệnh chạy sai.
 
 **Che bí mật trước khi gửi LLM (OWASP LLM02)** — thêm 08–09/10/2026, `tools/redact.py`. Chặn đọc Secret
@@ -1043,7 +1043,7 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   chỉ gồm tài nguyên của sự kiện. Liên kết nhân quả chỉ đi vào hộp từ một bên khi hộp nằm hẳn bên đó; hai hộp chồng
   nhau theo trục x thì nối vòng bên ngoài, về phía hộp hệ quả lệch tới, nên không cắt ngang tiêu đề hay dòng sự kiện
   (`bc15ba9`); đồ thị rộng hơn cột thì co lại tới 0,75 trước khi cuộn ngang (`84ace0c`).
-599 test qua.
+607 test qua (thêm 7 test tích hợp cho trigger, chỉ chạy khi có `K8SHUB_TEST_POSTGRES_URL`).
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
@@ -1132,7 +1132,8 @@ hai gặp thật trên cụm của người dùng thử (gpt-oss), trước đâ
 **Sửa lỗi qua phê duyệt** (`remediation.py`): ứng viên suy ra từ chính sự kiện — rollback image về
 image của ReplicaSet trước, scale lại số replica cũ; còn lại là lời khuyên (tăng limit, xem lại
 ConfigMap, node đầy, PVC). AI chỉ được **chọn** một id. "Propose" gọi `approval_service.propose`
-với vai trò `user` nên **không bao giờ tự chạy**, kể cả chế độ `auto`. Route là
+với `allow_auto_execute=False` nên **không bao giờ tự chạy**, kể cả chế độ `auto` (vai trò giữ đúng của
+người bấm để kiểm phạm vi namespace; xem mục 6). Route là
 `/fixes/{fix_id:path}/propose` vì id fix chứa id sự kiện có `/` (`rollback:Rollout:Workload/ns/x:c`) —
 trước 10/11/2026 route thường không khớp id nào nên mọi đề xuất từ trang đều 404 (trước đó chỉ thử qua
 HTTP với id không tồn tại). Đã kiểm route khớp id thật; chưa bấm thử đầu-cuối trên cụm. Lời khuyên Argo CD không còn
@@ -1142,7 +1143,7 @@ HTTP với id không tồn tại). Đã kiểm route khớp id thật; chưa b�
 báo cáo qua validator, `report.propose_ai_fix` hỏi `remediation.auto_pick` — chỉ đề xuất khi AI chọn
 một fix **cụ thể** cho đúng nguyên nhân nó gọi là gốc **và** `confirmed`, và fix nằm trong 3 sự kiện đầu
 chuỗi của nguyên nhân đó; ứng viên tính lại từ graph, không tin bản trong báo cáo. Đề xuất đi chung
-đường với nút Propose (`remediation.propose`: vai trò `user`, dry-run + diff) nên **vẫn chờ
+đường với nút Propose (`remediation.propose`: `allow_auto_execute=False`, dry-run + diff) nên **vẫn chờ
 engineer/admin duyệt**, không bao giờ tự chạy. Báo cáo, `report.auto_fix` (`proposed` / `skipped` + lý
 do / `failed` + lỗi) và `approval_id` ghi cùng một lần, trước khi báo cáo thành `done`. Áp cho mọi
 đường có báo cáo (alert, quét định kỳ, nút chạy, Rewrite); run đã có đề xuất thì không đề xuất lại.
@@ -1525,6 +1526,19 @@ Sắp theo mức độ nên xử lý sớm.
 
 ### Đã xử lý trong lần cập nhật này
 
+- **Xoá hội thoại có phiếu phê duyệt bị lỗi (15/12/2026).** Trigger `protect_approval_plan` của migration
+  `d28a6c9e4102` coi cả `thread_id` và `requested_by` là phần bất biến của phiếu, trong khi hai cột này là khoá ngoại
+  `ON DELETE SET NULL`. Xoá một hội thoại đã sinh phiếu (`DELETE /chat/threads/{id}`) làm PostgreSQL đặt
+  `thread_id = NULL`, trigger ném lỗi và cả lệnh xoá hỏng (đã tái hiện trên PostgreSQL 18). Migration `e4f7a2b9c1d3`
+  cho hai cột này chỉ được đổi về NULL; đổi sang hội thoại hay người dùng khác và mọi thay đổi kế hoạch vẫn bị
+  chặn. Test `tests/integration/test_approval_plan_trigger.py` chạy trên PostgreSQL thật (bỏ qua khi không có
+  `K8SHUB_TEST_POSTGRES_URL`, nên CI hiện không chạy). Cần `alembic upgrade head` khi triển khai (Job PreSync làm).
+- **Fix RCA tự chạy ở chế độ `auto` (15/12/2026).** Từ `b3f4aa0`, `remediation.propose` dùng vai trò thật của
+  người bấm (để kiểm phạm vi namespace đúng), nên ở `auto` một engineer bấm Propose là fix chạy ngay — trái với
+  docstring và quy tắc "fix RCA không bao giờ tự chạy". Nay `approval_service.propose` có `allow_auto_execute`,
+  điều kiện tự chạy gom vào `auto_executes()`; fix RCA và hoàn tác truyền `False`. Vai trò thật vẫn giữ cho phần
+  kiểm phạm vi. Test `tests/unit/test_approval_auto_execute.py`. `lab1` đang ở `require_approval` nên lỗi chưa
+  xảy ra thật.
 - **Migration chưa áp và Alembic hai head.** Đã áp `9d4b6e1f2a73` và migration RCA mới `b81f0c2d4e57`
   vào CSDL dev (07/10/2026); lịch sử còn một head.
 - **Không có lịch sử Kubernetes events.** Alloy trên lab1 nay đẩy events vào Loki (`job="kubernetes-events"`,

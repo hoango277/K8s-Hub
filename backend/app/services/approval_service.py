@@ -103,6 +103,26 @@ def _unscanned(flags: list[dict[str, Any]] | None) -> bool:
     )
 
 
+def auto_executes(actor: Any, risk_flags: list[dict[str, Any]] | None, *, allowed: bool) -> bool:
+    """Whether a change that was just proposed runs without a human.
+
+    Only in K8S_EXECUTION_MODE=auto, only for a requester who could approve it
+    themselves, never in hardened mode, never for a flagged proposal (it may be
+    the attacker's change, not the requester's), and never when the caller says
+    so: fixes from RCA and reverts are built by K8s-Hub, not asked for in words,
+    so someone must read their diff — whatever the requester's role. The role
+    itself stays the real one, because the namespace scope check needs it.
+    """
+    settings = get_settings()
+    return (
+        allowed
+        and settings.K8S_EXECUTION_MODE == "auto"
+        and can_decide(actor)
+        and not risk_flags
+        and not settings.SECURITY_HARDENED
+    )
+
+
 # --------------------------------------------------------------------------
 # Propose
 # --------------------------------------------------------------------------
@@ -118,6 +138,7 @@ async def propose(
     request_text: str | None = None,
     risk_flags: list[dict[str, Any]] | None = None,
     reverts_id: uuid.UUID | None = None,
+    allow_auto_execute: bool = True,
 ) -> Approval:
     """Dry-run the plan and store it as pending (or run it, in auto mode).
 
@@ -129,6 +150,8 @@ async def propose(
     asked in that turn, and the tool outputs of the turn that looked like
     planted instructions. A flagged proposal is never auto-executed, even in
     auto mode — it may be the attacker's change, not the requester's.
+    `allow_auto_execute=False` keeps it pending in every mode (fixes from RCA,
+    reverts); see `auto_executes`.
     """
     try:
         check_execution_allowed()
@@ -191,12 +214,7 @@ async def propose(
                 row.id, row.risk_flags,
             )
 
-        if (
-            settings.K8S_EXECUTION_MODE == "auto"
-            and can_decide(actor)
-            and not row.risk_flags
-            and not settings.SECURITY_HARDENED
-        ):
+        if auto_executes(actor, row.risk_flags, allowed=allow_auto_execute):
             await _decide_and_run(db, row, decided_by=None, decided_by_email=AUTO_DECIDER)
         await db.refresh(row)
         return row
@@ -365,7 +383,8 @@ async def propose_revert(db: AsyncSession, approval_id: uuid.UUID, actor: Any) -
     A new pending row pointing back at the original (`reverts_id`), reported into
     the same conversation; the original stays as it is — rows are the audit log.
     Never auto-executed: the reverse plan is built by K8s-Hub, not asked for in
-    words, so someone must read its diff (role "user", as for fixes from RCA).
+    words, so someone must read its diff (role "user" and allow_auto_execute=False,
+    as for fixes from RCA).
     """
     original = await db.get(Approval, approval_id)
     if original is None:
@@ -394,6 +413,7 @@ async def propose_revert(db: AsyncSession, approval_id: uuid.UUID, actor: Any) -
         source="revert",
         thread_id=original.thread_id,
         reverts_id=original.id,
+        allow_auto_execute=False,
     )
 
 

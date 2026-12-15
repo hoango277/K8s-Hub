@@ -245,7 +245,7 @@ Ba vai trò: `admin` (toàn quyền), `engineer` (sau này thêm/sửa/xoá skil
   (`nl_command/revert.py`): lúc chạy, trạng thái các đối tượng ngay trước đó được chụp
   vào `approvals.before_state` (không bao giờ Secret); Revert dựng kế hoạch ngược từ đó
   rồi đi đúng đường propose (dry-run, diff, duyệt), dòng mới trỏ về gốc bằng
-  `reverts_id`. **Luôn chờ duyệt** (vai trò `user`, như fix RCA), kể cả `auto`. Khôi
+  `reverts_id`. **Luôn chờ duyệt** (vai trò `user` và `allow_auto_execute=False`, như fix RCA), kể cả `auto`. Khôi
   phục đối tượng bằng PUT kèm `resourceVersion` hiện tại, để ai sửa xen giữa thì 409
   chứ không bị ghi đè âm thầm. Không hoàn tác: restart, lệnh custom tool, MCP, xoá
   namespace, pod có controller.
@@ -286,8 +286,9 @@ Kế hoạch đầy đủ: `docs/ke-hoach/rca-groot.md`. Những điểm không 
 - Luật nhân quả là dữ liệu trong `modules/rca/rules.py`; thêm loại sự kiện thì thêm vào
   `model.EVENT_TYPES` và viết luật cho nó — sự kiện không có luật nào sẽ không bao giờ nối vào đồ thị.
 - AI chỉ **chọn** bản sửa trong danh sách ứng viên do `remediation.py` tính; mọi thứ AI trả về qua
-  `report.validate()` trước khi lưu. Đề xuất sửa từ RCA luôn dùng vai trò `user` để không bao giờ tự
-  chạy, kể cả ở chế độ `auto`.
+  `report.validate()` trước khi lưu. Đề xuất sửa từ RCA luôn đi với `allow_auto_execute=False`
+  (`approval_service.auto_executes`) để không bao giờ tự chạy, kể cả ở chế độ `auto`; vai trò giữ đúng của người
+  bấm chỉ để kiểm phạm vi namespace.
 - Sau báo cáo, fix AI chọn được **tự đề xuất** (người dùng yêu cầu 06/12/2026: chỉ còn bấm Approve),
   nhưng chỉ khi `remediation.auto_pick` cho phép: fix cụ thể, đúng nguyên nhân gốc AI đã `confirmed`.
   Đề xuất, không bao giờ chạy; đừng nới điều kiện này khi người dùng chưa đồng ý.

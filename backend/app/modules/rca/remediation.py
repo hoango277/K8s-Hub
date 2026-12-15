@@ -6,11 +6,13 @@ replica count. The LLM step (report.py) may only PICK one by id; it cannot
 make up an action or its parameters.
 
 Proposing a fix goes through the normal approval flow
-(approval_service.propose: dry-run, diff, a human approves). The actor always
-has role "user" so a fix suggested by RCA is NEVER executed automatically,
-even when K8S_EXECUTION_MODE=auto and an engineer clicked "Propose" — the
-approver still has to look at the diff. `propose()` is the one place that
-builds that actor, for the button and for the automatic proposal alike.
+(approval_service.propose: dry-run, diff, a human approves). It is proposed
+with allow_auto_execute=False, so a fix suggested by RCA is NEVER executed
+automatically, even when K8S_EXECUTION_MODE=auto and an engineer clicked
+"Propose" — the approver still has to look at the diff. The actor keeps the
+requester's real role only so the namespace scope check is right. `propose()`
+is the one place that does this, for the button and for the automatic proposal
+alike.
 
 After the AI report, the fix it picked is proposed without a click when
 `auto_pick` allows it (report.py), so whoever opens the diagnosis only has to
@@ -249,10 +251,12 @@ async def propose(
 ) -> Approval:
     """Dry-run the fix and store it as a pending approval. Never executes it.
 
-    Role "user" on purpose, whoever asked: an RCA fix is never auto-executed,
-    even in auto mode — someone must read the diff. Raises ToolInputError or
-    ValueError (ApprovalError) when the fix no longer applies or the mode
-    forbids changes; nothing is stored then.
+    allow_auto_execute=False on purpose, whoever asked: an RCA fix is never
+    auto-executed, even in auto mode — someone must read the diff. The role is
+    the requester's real one when they are the caller (an engineer's namespace
+    grants differ from a user's), "user" otherwise (Alertmanager, the report).
+    Raises ToolInputError or ValueError (ApprovalError) when the fix no longer
+    applies or the mode forbids changes; nothing is stored then.
     """
     from app.services import approval_service as approvals  # it imports the executor stack
 
@@ -263,7 +267,12 @@ async def propose(
     role = current.role if current is not None and current.id == requested_by else "user"
     actor = approvals.Actor(id=requested_by, email=email, role=role)
     return await approvals.propose(
-        plan, actor=actor, source="rca", request_text=request_text, risk_flags=risk_flags
+        plan,
+        actor=actor,
+        source="rca",
+        request_text=request_text,
+        risk_flags=risk_flags,
+        allow_auto_execute=False,
     )
 
 
