@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 
+import { when } from "@/components/rca/causal-graph";
 import { CATEGORY, clock, entityLabel } from "@/components/rca/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,15 @@ export function EventDetails({
   event,
   events,
   edges,
+  end,
   onSelect,
   onClose,
 }: {
   event: RcaEvent;
   events: Map<string, RcaEvent>;
   edges: RcaEdge[];
+  /** When the diagnosis ran. */
+  end: string;
   onSelect: (id: string) => void;
   onClose: () => void;
 }) {
@@ -34,7 +38,7 @@ export function EventDetails({
           </div>
           <p className="mt-1 text-sm">{event.summary}</p>
           <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            {entityLabel(event.entity)} · since {clock(event.start)}
+            {entityLabel(event.entity)} · {when(event, end).toLowerCase()}
           </p>
         </div>
         <Button variant="ghost" size="icon" aria-label="Close details" onClick={onClose}>
@@ -79,7 +83,7 @@ export function EventDetails({
                       >
                         {ev ? `${ev.title} — ${entityLabel(ev.entity)}` : other(e)}
                       </button>
-                      <span className="text-[var(--muted-foreground)]"> · {e.why}</span>
+                      <span className="text-[var(--muted-foreground)]"> · {e.why} (strength {e.weight.toFixed(2)})</span>
                     </li>
                   );
                 })}

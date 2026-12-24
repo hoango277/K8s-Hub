@@ -297,10 +297,6 @@ Kế hoạch đầy đủ: `docs/ke-hoach/rca-groot.md`. Những điểm không 
   Cạnh "gọi" luôn ghi nguồn (config/metric/trace/log/annotation).
 - **Secret chỉ được đọc metadata** qua `resources.list_secret_metadata()` (thời điểm thay đổi, nhãn Helm) —
   không bao giờ `data`, không annotation. Đừng thêm đường nào khác đọc Secret.
-- Trọng số học từ phản hồi (`rca_weights`) chỉ nhận phản hồi của engineer+ hoặc nhãn đánh giá, không
-  bao giờ từ verdict của AI; hệ số luôn bị kẹp.
-- Webhook `POST /rca/alerts` xác thực bằng `ALERTMANAGER_WEBHOOK_TOKEN` (chỉ trong `.env`, không bao
-  giờ in ra). Để Alertmanager trên lab1 gọi được, backend phải chạy `--host 0.0.0.0`.
 - `python -m rca_eval.run` **ghi vào cụm** (namespace `rca-lab`) và tạo dòng `approvals` — chỉ chạy khi
   người dùng đồng ý, không đưa vào CI.
 - **Ai xem được run nào: một luật duy nhất** ở `modules/rca/access.py` (`user`: run của mình + run hệ

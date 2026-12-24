@@ -13,7 +13,6 @@ const SOURCE: Record<DependencySource, { label: string; title: string }> = {
   metric: { label: "metric", title: "Beyla client metrics in Prometheus" },
   trace: { label: "trace", title: "Spans in Tempo" },
   log: { label: "log", title: "Named in its error logs" },
-  annotation: { label: "annotation", title: "The k8s-hub.io/depends-on annotation" },
 };
 const SHOWN = 8;
 

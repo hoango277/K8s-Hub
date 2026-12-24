@@ -5,7 +5,6 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import type {
-  RcaHypothesis,
   RcaRun,
   RcaRunCreate,
   RcaRunPage,
@@ -87,18 +86,6 @@ export function useRewriteReport(id: string) {
     mutationFn: (body: { provider?: string | null; model?: string | null }) =>
       api.post<RcaRun>(`/rca/runs/${id}/report`, body),
     onSuccess: (run) => qc.setQueryData(qk.rca.detail(id), run),
-  });
-}
-
-export function useHypothesisFeedback(runId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ rank, correct }: { rank: number; correct: boolean }) =>
-      api.post<RcaHypothesis>(`/rca/runs/${runId}/hypotheses/${rank}/feedback`, { correct }),
-    onSuccess: (hyp) =>
-      qc.setQueryData<RcaRun>(qk.rca.detail(runId), (run) =>
-        run ? { ...run, hypotheses: run.hypotheses.map((h) => (h.rank === hyp.rank ? hyp : h)) } : run,
-      ),
   });
 }
 

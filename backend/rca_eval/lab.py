@@ -10,8 +10,7 @@ import asyncio
 import json
 
 NAMESPACE = "rca-lab"
-# Kinds a scenario may create; cleanup deletes all of them (never the namespace,
-# which holds the alert rules and the Alertmanager receiver).
+# Kinds a scenario may create; cleanup deletes all of them (never the namespace).
 CLEANUP_KINDS = "deployments,replicasets,services,configmaps,persistentvolumeclaims,pods"
 
 

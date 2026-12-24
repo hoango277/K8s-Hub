@@ -71,7 +71,7 @@ def record_chat_turn(
 RCA_RUNS = Counter(
     "k8shub_rca_runs_total",
     "Finished diagnoses, by what started them and how they ended.",
-    ["trigger", "outcome"],  # trigger: manual|chat|alert|scan; outcome: ok|error
+    ["trigger", "outcome"],  # trigger: manual|chat; outcome: ok|error
 )
 RCA_RUN_SECONDS = Histogram(
     "k8shub_rca_run_duration_seconds",

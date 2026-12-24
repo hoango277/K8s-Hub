@@ -365,6 +365,31 @@
   }
 }
 
+/* Diagnosis: the walk back from the symptoms, one arrow after another (each has pathLength 1). */
+@keyframes rca-walk {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rca-walk {
+  stroke-dasharray: 1;
+  animation: rca-walk 0.7s ease-in-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rca-walk {
+    animation: none;
+  }
+}
+
 /* Select dropdown list. */
 @keyframes k8s-dropdown {
   from {

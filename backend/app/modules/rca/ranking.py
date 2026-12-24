@@ -1,121 +1,96 @@
-"""Rank root-cause candidates in the causal graph.
-
-Groot ranks with "a customized PageRank" whose formula and weights eBay did not
-publish. This is K8s-Hub's OWN design, built the same way:
-
-1. Personalized PageRank on the graph with edges REVERSED (effect → cause): a
-   walker starts at the symptoms and keeps stepping to a cause, choosing
-   heavier edges more often; with probability 1-DAMPING it jumps back to a
-   symptom. Events with no known cause keep the walker (a self-loop), so mass
-   collects where explanations end — at root causes.
-2. score = PPR × prior of the event type (model.EVENT_TYPES: a rollout or a
-   memory limit is a usual root, "pod not ready" almost never is)
-         × ROOT_BONUS when nothing in the graph explains the event further.
-3. Ties go to the EARLIER event: of two equally likely causes, the one that
-   came first is more likely to have started the chain.
-4. Only events the graph does NOT explain further are offered as root causes.
-   An event with a cause in the graph (the latency a CPU throttle produced) is
-   part of that cause's chain, not a candidate of its own: listing it showed a
-   symptom under "likely root causes" (Chaos Mesh evaluation, 10/12/2026). A
-   graph where every event has a cause (a cycle) falls back to all events.
-
-Each hypothesis carries its causal chain — the heaviest path from it down to a
-symptom — so the UI and the LLM can show WHY it ranks there.
-"""
+"""Rank root-cause candidates: Personalized PageRank from the symptoms back to the causes."""
+# fmt: off
 
 from __future__ import annotations
 
 from collections import defaultdict
+from typing import Any
 
 from app.modules.rca.causality import CausalGraph
-from app.modules.rca.learning import NEUTRAL, Weights
-from app.modules.rca.model import CausalEdge, Event, Hypothesis
+from app.modules.rca.model import EVENT_TYPES, CausalEdge, Event, Hypothesis
 
 DAMPING = 0.85
 ITERATIONS = 100
 TOLERANCE = 1e-9
 ROOT_BONUS = 1.3
 TOP_K = 3
+MAX_CHAIN = 7
 
 
 def pagerank(graph: CausalGraph) -> dict[str, float]:
-    nodes = list(graph.events)
-    if not nodes:
-        return {}
+    """How often a random walker is on each event v:
+
+        p(v) = (1 − α)·q(v) + α·Σ p(u)·w(v→u)/Σw   (+ α·p(v) when v has no cause)
+
+    It walks from effect u to cause v along the edges, heavier ones more often; with probability
+    1 − α it starts again from a symptom (q). α is DAMPING.
+    """
     causes: dict[str, list[tuple[str, float]]] = defaultdict(list)
     for e in graph.edges:
         causes[e.effect].append((e.cause, e.weight))
-    seeds = [s for s in graph.seeds if s in graph.events] or nodes
-    restart = {n: (1 / len(seeds) if n in seeds else 0.0) for n in nodes}
-    rank = dict(restart)
+    seeds = [s for s in graph.seeds if s in graph.events] or list(graph.events)
+    q = {v: (1 / len(seeds) if v in seeds else 0.0) for v in graph.events}
+    p = q
     for _ in range(ITERATIONS):
-        nxt = {n: (1 - DAMPING) * restart[n] for n in nodes}
-        for n in nodes:
-            out = causes.get(n)
-            if not out:
-                nxt[n] += DAMPING * rank[n]  # no further cause: the walker stays
-                continue
-            total = sum(w for _, w in out)
-            for cause, w in out:
-                nxt[cause] += DAMPING * rank[n] * w / total
-        delta = sum(abs(nxt[n] - rank[n]) for n in nodes)
-        rank = nxt
-        if delta < TOLERANCE:
+        new = {v: (1 - DAMPING) * q[v] for v in q}
+        for u in q:
+            ways = causes.get(u) or [(u, 1.0)]  # no further cause: the walker stays
+            total = sum(w for _, w in ways)
+            for v, w in ways:
+                new[v] += DAMPING * p[u] * w / total
+        moved = sum(abs(new[v] - p[v]) for v in q)
+        p = new
+        if moved < TOLERANCE:
             break
-    return rank
+    return p
 
 
 def _chain(graph: CausalGraph, root: str) -> tuple[list[str], list[str]]:
-    """Heaviest path from `root` down (cause → effect) to a symptom."""
+    """Heaviest path from `root` down (cause → effect) to a symptom; the longer one on a tie."""
     effects: dict[str, list[CausalEdge]] = defaultdict(list)
     for e in graph.edges:
         effects[e.cause].append(e)
-    seeds = set(graph.seeds)
-    best: tuple[float, list[str], list[str]] = (-1.0, [root], [])
 
-    def walk(node: str, score: float, path: list[str], rules: list[str]) -> None:
-        nonlocal best
-        # The graph is at most MAX_DEPTH hops deep; the length cap keeps the
-        # search bounded even if cycles make it look deeper.
-        if (node in seeds and len(path) > 1) or not effects.get(node) or len(path) > 7:
-            if score > best[0] or (score == best[0] and len(path) > len(best[1])):
-                best = (score, path, rules)
-            return
-        for e in effects[node]:
-            if e.effect not in path:  # the graph may have cycles (A→B, B→A)
-                walk(e.effect, score * e.weight, [*path, e.effect], [*rules, e.rule])
+    def best(weight: float, path: list[str], rules: list[str]) -> tuple:
+        node, n = path[-1], len(path)
+        if (node in graph.seeds and n > 1) or not effects[node] or n > MAX_CHAIN:
+            return weight, n, path, rules
+        ways = [best(weight * e.weight, [*path, e.effect], [*rules, e.rule])
+                for e in effects[node] if e.effect not in path]  # there may be cycles (A→B, B→A)
+        return max(ways, key=lambda way: way[:2], default=(-1.0, 1, [root], []))
 
-    walk(root, 1.0, [root], [])
-    return best[1], best[2]
+    return best(1.0, [root], [])[2:]
 
 
-def _step_size(ev: Event) -> float:
-    """How far a request anomaly moved (value − baseline); 0 for other events."""
-    try:
-        return float(ev.attrs["value"]) - float(ev.attrs["baseline"])
-    except (KeyError, TypeError, ValueError):
-        return 0.0
+def scores(graph: CausalGraph) -> dict[str, float]:
+    """PageRank × prior of the event type × ROOT_BONUS for an event without a cause, as a share of
+    the sum over all events."""
+    has_cause, p = {e.effect for e in graph.edges}, pagerank(graph)
+    product = {i: p[i] * ev.prior * (1.0 if i in has_cause else ROOT_BONUS)
+               for i, ev in graph.events.items()}
+    total = sum(product.values()) or 1.0
+    return {i: v / total for i, v in product.items()}
 
 
-def rank(graph: CausalGraph, k: int = TOP_K, weights: Weights = NEUTRAL) -> list[Hypothesis]:
-    ppr = pagerank(graph)
-    has_cause = {e.effect for e in graph.edges}
-    scored = []
-    for event_id, value in ppr.items():
-        ev = graph.events[event_id]
-        prior = ev.prior * weights.type(ev.type)  # × what feedback taught about this type
-        score = value * prior * (ROOT_BONUS if event_id not in has_cause else 1.0)
-        scored.append((score, ev.start, event_id))
-    # Highest score first; among (near-)equal scores, the earlier event, then the larger
-    # step (Chaos Mesh s04: orders +2.4 s and its callee shipping +0.07 s, same sample).
-    scored.sort(key=lambda x: (-round(x[0], 6), x[1], -_step_size(graph.events[x[2]])))
-    total = sum(s for s, _, _ in scored) or 1.0
-    roots = [s for s in scored if s[2] not in has_cause] or scored
-    out = []
-    for i, (score, _, event_id) in enumerate(roots[:k], start=1):
-        chain, rules = _chain(graph, event_id)
-        out.append(Hypothesis(i, event_id, round(score / total, 4), chain, rules))
-    return out
+def with_scores(stored: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The stored graph of a diagnosis plus the score of each event, which the page shows. They
+    follow from the events and the edges, so they are worked out on opening and not stored."""
+    if not stored:
+        return stored
+    drawn = [e for e in stored["events"] if e.get("in_graph") and e["type"] in EVENT_TYPES]
+    events = {e["id"]: Event(e["id"], e["type"], e["entity"], e["start"], e["summary"],
+                             attrs=e.get("attrs") or {}) for e in drawn}
+    edges = [CausalEdge(**e) for e in stored["edges"] if {e["cause"], e["effect"]} <= events.keys()]
+    return {**stored, "scores": scores(CausalGraph(events, edges, stored.get("seeds") or []))}
 
 
-__all__ = ["DAMPING", "ROOT_BONUS", "TOP_K", "pagerank", "rank"]
+def rank(graph: CausalGraph, k: int = TOP_K) -> list[Hypothesis]:
+    """Events without a cause of their own, best score first."""
+    score, has_cause = scores(graph), {e.effect for e in graph.edges}
+
+    def order(i: str) -> tuple:  # among (near-)equal scores: the earlier, then the larger step
+        return -round(score[i], 6), graph.events[i].start, -(graph.events[i].rise or 0)
+
+    roots = sorted([i for i in score if i not in has_cause] or score, key=order)
+    return [Hypothesis(n, i, round(score[i], 4), *_chain(graph, i))
+            for n, i in enumerate(roots[:k], start=1)]

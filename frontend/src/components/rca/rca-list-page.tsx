@@ -21,8 +21,6 @@ const FILTERS: { id: RcaTrigger | null; label: string }[] = [
   { id: null, label: "All" },
   { id: "manual", label: "Started here" },
   { id: "chat", label: "From chat" },
-  { id: "alert", label: "From alerts" },
-  { id: "scan", label: "Periodic scan" },
 ];
 
 export function RcaListPage() {
@@ -67,18 +65,12 @@ export function RcaListPage() {
           description={
             filter === "chat"
               ? "Ask the assistant why something is broken; it runs a diagnosis and links it here."
-              : filter === "alert"
-                ? "When Alertmanager sends an alert to K8s-Hub, it is diagnosed automatically and shows up here."
-                : filter === "scan"
-                  ? "Turn on the periodic scan in Settings (Cluster access) to diagnose new problems without being asked."
-                  : "Start one for a namespace or a workload. It takes a few seconds, plus up to a minute for the AI report."
+              : "Start one for a namespace or a workload. It takes a few seconds, plus up to a minute for the AI report."
           }
         >
-          {filter !== "alert" && filter !== "scan" && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus aria-hidden /> New diagnosis
-            </Button>
-          )}
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden /> New diagnosis
+          </Button>
         </EmptyState>
       ) : (
         <div className="space-y-4">

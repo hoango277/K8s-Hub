@@ -1,14 +1,11 @@
 """Built-in tools: root-cause diagnosis from the chat (app/modules/rca).
 
-diagnose_incident runs the deterministic part of RCA (detectors → causal graph
-→ ranking) in a few seconds and returns the top hypotheses, each with its
-causal chain and one quote of evidence. It does NOT run the RCA report step:
-the chat model already plays that role — it can explain the result and call
-other read tools. The run is stored like any diagnosis (trigger "chat"), so the
-answer links to the Diagnosis page where the whole graph and evidence are shown.
+diagnose_incident starts a diagnosis (trigger "chat") and returns it the way
+get_diagnosis does. It does NOT run the RCA report step: the chat model already
+plays that role — it can explain the result and call other read tools.
 
 get_diagnosis reads a run already saved — the one a conversation was opened
-from with "Ask in chat", or any id the user pastes. Its findings quote logs,
+from with "Ask in chat", or any id the user pastes. The findings quote logs,
 annotations and pod names, so they reach the model as a TOOL result (marked
 untrusted by the injection guard, like all cluster data), never through the
 system prompt.
@@ -23,14 +20,13 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from sqlalchemy import select
 
 from app.db.models.approval import Approval
 from app.db.models.rca import RcaHypothesis, RcaRun
 from app.db.session import get_sessionmaker
 from app.modules.rca import access, pipeline, remediation
 from app.modules.skills.matching import event_type, skills_for
-from app.modules.tools.guard import ToolInputError, check_namespace, clamp
+from app.modules.tools.guard import ToolInputError, allowed_namespaces, check_namespace, clamp
 from app.modules.tools.redact import redact_text
 from app.modules.tools.schema import Category, Danger, ToolSpec
 from app.services.approval_service import actor_from_config
@@ -45,7 +41,7 @@ _DNS_NAME = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
 
 def safe_name(value: str | None) -> str | None:
     """The name if it is a plain Kubernetes name, else None. Run targets come
-    from forms and alert labels; only names this strict go into a system prompt."""
+    from forms; only names this strict go into a system prompt."""
     return value if value and _DNS_NAME.match(value) else None
 
 
@@ -104,8 +100,7 @@ def describe_run(
         lines.append(f"It failed: {run.error or 'unknown error'}.")
         return "\n".join(lines)
 
-    graph = run.graph or {}
-    events = {e.get("id"): e for e in graph.get("events") or []}
+    events = {e.get("id"): e for e in (run.graph or {}).get("events") or []}
     report = run.report if run.report_status == "done" and run.report else {}
     verdicts = {v.get("rank"): v for v in report.get("verdicts") or []}
     # Quotes the report step found addressed to the AI (rca/report.py flagged_evidence).
@@ -124,6 +119,8 @@ def describe_run(
         title = ev.get("title") or event_type(h.event_id)
         where = _entity(ev.get("entity"))
         lines.append(f"\n#{h.rank} {title} on {where} (score {h.score:.2f}{status})")
+        if ev.get("summary"):
+            lines.append(f"   what happened: {ev['summary']}")
         chain = [(events.get(eid) or {}).get("title") or event_type(eid) for eid in h.chain[1:]]
         if chain:
             lines.append("   leads to: " + " → ".join(chain))
@@ -141,11 +138,8 @@ def describe_run(
         if skills:
             names = ", ".join(s.name for s in skills)
             lines.append(f"   suggested skill: {names} (load_skill to follow it)")
-        if h.feedback:
-            judged = "the root cause" if h.feedback == "correct" else "NOT the cause"
-            lines.append(f"   an engineer marked it {judged}")
 
-    fixes = remediation.candidates(graph, [h.chain or [h.event_id] for h in hyps])
+    fixes = remediation.for_run(run, hyps)
     if fixes:
         picked = (report.get("fix") or {}).get("id")
         lines.append("\nFix candidates (proposed from the diagnosis page; an engineer approves):")
@@ -172,39 +166,20 @@ def describe_run(
     return text
 
 
-def format_result(run_id: Any, analysis: pipeline.Analysis) -> str:
-    if analysis.scope is None:
-        where = "the whole cluster"
-    else:
-        others = [n for n in analysis.scope if n != analysis.namespace]
-        where = f"namespace {analysis.namespace}"
-        if others:
-            where += f" and its dependencies ({', '.join(others)})"
-    lines = [
-        f"Diagnosis of {where} "
-        f"({analysis.start:%H:%M}–{analysis.end:%H:%M} UTC): "
-        f"{len(analysis.events)} events, {len(analysis.graph.edges)} causal links.",
-    ]
-    if not analysis.hypotheses:
-        lines.append("No event could be ranked as a cause: nothing anomalous was detected.")
-    for h in analysis.hypotheses:
-        ev = analysis.event(h.event_id)
-        if ev is None:
-            continue
-        lines.append(f"\n#{h.rank} (score {h.score:.2f}) {ev.kind.title}: {ev.summary}")
-        chain = [analysis.event(eid) for eid in h.chain[1:]]
-        if chain:
-            lines.append("   chain: " + " → ".join(e.kind.title for e in chain if e))
-        if ev.evidence:
-            lines.append(f"   evidence: {ev.evidence[0].text}")
-    if analysis.warnings:
-        lines.append("\nData gaps: " + " ".join(analysis.warnings[:3]))
-    lines.append(f"\nFull graph and evidence: /rca/{run_id}")
-    lines.append(
-        "These are ranked candidates from causal rules, not proof: check the top one "
-        "(e.g. describe_pod, get_pod_logs, pod_metrics) before stating it as the cause."
-    )
-    return "\n".join(lines)
+async def _read(run_id: uuid.UUID, actor: Any) -> str:
+    """The stored run as text, under the same rule as the Diagnosis page: a user reads their own
+    runs and the system's."""
+    try:
+        async with get_sessionmaker()() as db:
+            run = await access.get_visible(db, run_id, actor)
+            if run is None:
+                return f"Diagnosis {run_id} was not found, or this user may not see it."
+            hyps = await access.hypotheses(db, run_id)
+            change = await db.get(Approval, run.approval_id) if run.approval_id else None
+    except Exception:
+        logger.exception("Could not read diagnosis %s", run_id)
+        return "Couldn't read the diagnosis: the database is unavailable right now."
+    return describe_run(run, hyps, fix_approval=(str(change.id), change.status) if change else None)
 
 
 @tool(parse_docstring=True)
@@ -228,11 +203,8 @@ async def diagnose_incident(
         workload: optional Deployment/StatefulSet/DaemonSet name to focus on.
         since_minutes: how far back to look for causes, 15–1440 (default 120).
     """
-    minutes = clamp(since_minutes, 15, 1440)
     target_kind = "Workload" if workload else None
     try:
-        from app.modules.tools.guard import allowed_namespaces
-
         if allowed_namespaces() and not namespace:
             raise ToolInputError("Choose an allowed namespace for this diagnosis.")
         if namespace:
@@ -251,21 +223,13 @@ async def diagnose_incident(
             requested_by_email=actor.email,
             target_kind=target_kind,
             target_name=workload or None,
-            lookback_minutes=minutes,
+            lookback_minutes=clamp(since_minutes, 15, 1440),
         )
+        await pipeline.execute_run(run.id, with_report=False)
     except Exception:
-        # No database: still answer, the analysis itself doesn't need it.
-        analysis = await pipeline.analyze(
-            namespace or None, lookback_minutes=minutes, target_kind=target_kind,
-            target_name=workload, with_approvals=False,
-        )  # fmt: skip
-        return format_result(None, analysis).replace(
-            "Full graph and evidence: /rca/None", "(Not saved: the database is unavailable.)"
-        )
-    analysis = await pipeline.execute_run(run.id, with_report=False)
-    if analysis is None:
-        return f"The diagnosis failed; see /rca/{run.id} for the error."
-    return format_result(run.id, analysis)
+        logger.exception("Could not start a diagnosis from the chat")
+        return "Couldn't start the diagnosis: the database is unavailable right now."
+    return await _read(run.id, actor)
 
 
 @tool(parse_docstring=True)
@@ -286,31 +250,7 @@ async def get_diagnosis(
     match = _UUID.search(run_id or "")
     if match is None:
         return "Give the diagnosis id: a UUID such as 65deb42b-747a-4d76-bff7-8d3ac6944889."
-    rid = uuid.UUID(match.group(0))
-    # Same rule as the Diagnosis page: a user reads their own runs and the system's.
-    actor = actor_from_config(config)
-    try:
-        async with get_sessionmaker()() as db:
-            run = await access.get_visible(db, rid, actor)
-            if run is None:
-                return f"Diagnosis {rid} was not found, or this user may not see it."
-            hyps = list(
-                (
-                    await db.scalars(
-                        select(RcaHypothesis)
-                        .where(RcaHypothesis.run_id == rid)
-                        .order_by(RcaHypothesis.rank)
-                    )
-                ).all()
-            )
-            fix = None
-            if run.approval_id:
-                row = await db.get(Approval, run.approval_id)
-                fix = (str(row.id), row.status) if row else None
-    except Exception:
-        logger.exception("Could not read diagnosis %s", rid)
-        return "Couldn't read the diagnosis: the database is unavailable right now."
-    return describe_run(run, hyps, fix_approval=fix)
+    return await _read(uuid.UUID(match.group(0)), actor_from_config(config))
 
 
 TOOLS = [

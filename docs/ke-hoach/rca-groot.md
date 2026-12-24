@@ -13,7 +13,7 @@ giai đoạn.*
 | 2. Lõi Groot | **Xong** (07/10/2026) | 65 luật, `causality`, `ranking`, `pipeline`, bảng `rca_runs`/`rca_hypotheses` (migration `b81f0c2d4e57`, đã áp), API, tool chat `diagnose_incident`. Thêm `GET /rca/targets*` cho form |
 | 3. LLM kiểm chứng + khắc phục | **Xong** (07/10/2026) | `report.py` (ngân sách tool, validator), `remediation.py` (AI chỉ chọn id ứng viên; đề xuất qua approvals với vai trò `user`). Chạy thật trên `langfuse` |
 | 4. Frontend | **Xong** (07/10/2026) | `/rca`, `/rca/[runId]`: báo cáo, top-3 + chuỗi, đồ thị SVG, dòng thời gian, đề xuất sửa. Khác kế hoạch: tiến trình đọc bằng polling run (bước lưu trong CSDL), endpoint SSE vẫn có cho client khác |
-| 5. Trigger | **Xong** (07/10/2026) | `POST /rca/alerts` (bearer token, chống trùng theo fingerprint 60 phút, gộp theo đối tượng), `scanner.py` (`RCA_SCAN_INTERVAL_MINUTES` + `RCA_SCAN_NAMESPACES`, mỗi triệu chứng chỉ chẩn đoán một lần). Đã chạy thật: Alertmanager trên lab1 gọi webhook khi `web` bị đổi sang image sai, run xếp `Rollout` đứng đầu. Thêm chống trùng theo đối tượng (10 phút) sau khi thấy 2 alert cùng giây tạo 2 run |
+| 5. Trigger | Xong (07/10/2026), **đã bỏ 23/12/2026** | `POST /rca/alerts` (bearer token, chống trùng theo fingerprint 60 phút, gộp theo đối tượng), quét định kỳ trong `triggers.py` (`RCA_SCAN_INTERVAL_MINUTES` + `RCA_SCAN_NAMESPACES`, mỗi triệu chứng chỉ chẩn đoán một lần). Đã chạy thật: Alertmanager trên lab1 gọi webhook khi `web` bị đổi sang image sai, run xếp `Rollout` đứng đầu. Thêm chống trùng theo đối tượng (10 phút) sau khi thấy 2 alert cùng giây tạo 2 run |
 | 6. Đánh giá | **Xong** (07/10/2026) | `backend/rca_eval/` 8 kịch bản + so với k8sgpt và agent LLM. Phần tất định top-1 8/8 (k8sgpt 6/8); phần LLM mẫu nhỏ do hết quota miễn phí. Tổng kết, hạn chế và hướng cải thiện: `docs/rca-tong-ket.md` |
 
 ## Bối cảnh
@@ -125,7 +125,7 @@ Các cạnh:
 - node
 - config / volume (Pod → ConfigMap/Secret/PVC)
 - backends / backend_workloads (Service)
-- routes (Ingress)
+- routes (Ingress): đã bỏ 23/12/2026, không luật nào dùng
 - hpa
 - callee / caller: từ chú thích `k8s-hub.io/depends-on` hoặc từ trace
 

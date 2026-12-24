@@ -50,7 +50,7 @@ phải công thức tự đặt.
 
 3. **Kiểm chứng và báo cáo: LLM** (giữ nguyên, `report.py`): đọc log, trace qua công cụ, chọn bản sửa trong danh sách.
 
-## Ghép tầng 1 và tầng 2 (`baro.combine`)
+## Ghép tầng 1 và tầng 2 (`combine.py`, trước 23/12/2026 là `baro.combine`)
 
 - Lấy mọi nút gốc của đồ thị theo thứ tự điểm của đồ thị (`ranking.rank(k=len)`).
 - Duyệt dịch vụ theo thứ tự BARO. Với mỗi dịch vụ, chọn nút gốc cao điểm nhất **giải thích** được dịch vụ đó: nút gốc

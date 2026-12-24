@@ -1,492 +1,402 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Graph, layout as place } from "@dagrejs/dagre";
+import { Check } from "lucide-react";
 
-import { CATEGORY } from "@/components/rca/shared";
+import { CATEGORY, clock, entityLabel } from "@/components/rca/shared";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { DependencySource, EventCategory, RcaEdge, RcaEvent, RcaResource, RcaResources } from "@/types/rca";
+import type { EventCategory, RcaEdge, RcaEntity, RcaEvent, RcaGraph } from "@/types/rca";
 
 /*
- * The causal graph drawn on the resources it happened to: one box per Kubernetes object
- * (Service, workload, Pod, node…) with its events inside as rows. Causal links run from an
- * event's row to the row it explains; grey lines between boxes are how the objects are joined
- * (a workload owns its pods, a Service selects its workloads, one workload calls another).
- * This is the "visual resolution path" of entity-based root-cause tools (Dynatrace Davis):
- * affected entities as nodes, each listing its events, joined by the dependencies the problem
- * travelled along.
+ * The causal graph, read like a sentence: causes in the first column, the symptoms they end in in
+ * the last, and on each arrow why the one leads to the other. A symptom no rule explains gets a
+ * question mark where its cause would be. The same drawing serves both directions:
+ *
+ *   cause to effect   arrows run from cause to symptom
+ *   tracing back      (`scores` given) arrows run back from the symptoms, the way PageRank walks,
+ *                     and every event shows its score
+ *
+ * dagre places the cards and routes the arrows, so that nothing covers anything else.
  */
 
-const BOX_W = 236;
-const HEAD_H = 40;
-const ROW_H = 26;
-const BOX_PAD = 6;
-const COL_GAP = 60;
-const ROW_GAP = 48;
-const PAD = 12;
-// Room at the sides for causal links that loop round the outside of a box.
-const LOOP = 30;
-const PAD_X = LOOP + 14;
-// Smallest scale the graph shrinks to before it scrolls: 12 px titles stay above 9 px.
-const MIN_SCALE = 0.75;
+/** Widths of a card and of the words on an arrow, and the space around those. The first that fits is used. */
+const LAYOUTS = [
+  { across: true, card: 272, why: 176, gap: 72 },
+  { across: true, card: 236, why: 136, gap: 36 },
+  { across: false, card: 272, why: 176, gap: 40 }, // top to bottom: a long chain, or a phone
+];
+type Layout = (typeof LAYOUTS)[number];
+const WHY_UP_TO = 8; // links; with more the words would push the cards apart
 
-// Accent bar per category — the same hues as the category badges.
-const BAR: Record<EventCategory, string> = Object.fromEntries(
-  Object.entries(CATEGORY).map(([c, v]) => [c, v.bar]),
-) as Record<EventCategory, string>;
-
-const LINK_LABEL: Record<string, string> = {
-  owns: "owns",
-  selects: "selects",
-  calls: "calls",
-  runs_on: "runs on",
-  uses: "uses",
+/** A kind's outline in a 44 × 44 box, so it can be told apart without its colour. */
+const SHAPE: Record<EventCategory, string> = {
+  change: "M22,1 L43,22 L22,43 L1,22 z",
+  resource: "M12,3 L32,3 L43,22 L32,41 L12,41 L1,22 z",
+  state: "M9,4 H35 Q40,4 40,9 V35 Q40,40 35,40 H9 Q4,40 4,35 V9 Q4,4 9,4 z",
+  symptom: "M22,2 A20,20 0 1 1 21.9,2 z",
+  dependency: "M22,2 L42,17 L34,41 L10,41 L2,17 z",
 };
-const OBSERVED: DependencySource[] = ["metric", "trace", "log"];
-const KIND_ORDER = ["Service", "Workload", "Pod", "Node", "ConfigMap", "Secret", "PVC", "HPA", "Ingress"];
 
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-/** `Entity.key` from its parts. Not read from a field: older runs stored it redacted. */
-function keyOf(e: { kind: string; namespace: string | null; name: string }): string {
-  return `${e.kind}/${e.namespace || "-"}/${e.name}`;
-}
-
-interface Box {
-  key: string;
-  resource: Pick<RcaResource, "kind" | "sub" | "namespace" | "name">;
-  events: RcaEvent[];
-  x: number;
-  y: number;
-  h: number;
-}
-
-interface Join {
-  from: string;
-  to: string;
-  kind: string;
-  declared: boolean;
-  title: string;
-}
-
-/** The boxes to draw: those with an event, and the ones the backend joined to them. */
-function boxesOf(events: RcaEvent[], resources: RcaResources | null | undefined) {
-  const known = new Map((resources?.nodes ?? []).map((n) => [n.id, n]));
-  const boxes = new Map<string, Box>();
-  for (const ev of events) {
-    const key = keyOf(ev.entity);
-    // The backend's node carries the real workload kind; an event's entity may not.
-    const box = boxes.get(key) ?? { key, resource: known.get(key) ?? ev.entity, events: [], x: 0, y: 0, h: 0 };
-    box.events.push(ev);
-    boxes.set(key, box);
-  }
-  const joins: Join[] = [];
-  for (const l of resources?.links ?? []) {
-    // One step out from what has an event: a pod's workload, a Service's workloads, a caller.
-    if (!boxes.has(l.source) && !boxes.has(l.target)) continue;
-    for (const end of [l.source, l.target]) {
-      const r = known.get(end);
-      if (!boxes.has(end) && r) boxes.set(end, { key: end, resource: r, events: [], x: 0, y: 0, h: 0 });
-    }
-    if (!boxes.has(l.source) || !boxes.has(l.target)) continue;
-    const declared = l.kind === "calls" && !l.sources.some((s) => OBSERVED.includes(s));
-    joins.push({
-      from: l.source,
-      to: l.target,
-      kind: l.kind,
-      declared,
-      title: l.kind === "calls" ? `Calls (seen in ${l.sources.join(", ") || "?"})` : LINK_LABEL[l.kind] ?? l.kind,
-    });
-  }
-  for (const b of boxes.values()) {
-    b.events.sort((a, c) => a.start.localeCompare(c.start));
-    b.h = HEAD_H + Math.max(1, b.events.length) * ROW_H + BOX_PAD;
-  }
-  return { boxes, joins };
-}
-
-/**
- * Rows by causal depth between boxes: a box sits one row below the boxes whose events
- * caused its own, so root causes are on top and symptoms at the bottom — the reading order
- * of the chain in each cause card. A box with no event of its own takes the row of what it
- * is joined to; a caller goes one row lower (it sees the failure after what it calls).
- */
-function layout(boxes: Map<string, Box>, joins: Join[], edges: RcaEdge[], boxOf: Map<string, string>) {
-  const causal = edges
-    .map((e) => [boxOf.get(e.cause), boxOf.get(e.effect)] as const)
-    .filter((p): p is readonly [string, string] => !!p[0] && !!p[1] && p[0] !== p[1]);
-  const depth = new Map<string, number>();
-  for (const b of boxes.values()) if (b.events.length) depth.set(b.key, 0);
-  // Longest-path relaxation; capped so a cycle (A→B→A) can't loop forever.
-  for (let i = 0; i < boxes.size; i++) {
-    let changed = false;
-    for (const [a, b] of causal) {
-      const d = depth.get(a)! + 1;
-      if (d > depth.get(b)! && d < boxes.size) {
-        depth.set(b, d);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  for (let i = 0; i < 2; i++) {
-    for (const j of joins) {
-      const callerOf = j.kind === "calls";
-      if (!depth.has(j.from) && depth.has(j.to)) depth.set(j.from, depth.get(j.to)! + (callerOf ? 1 : 0));
-      if (!depth.has(j.to) && depth.has(j.from)) depth.set(j.to, depth.get(j.from)!);
-    }
-  }
-  for (const b of boxes.values()) if (!depth.has(b.key)) depth.set(b.key, 0);
-
-  const rows = new Map<number, Box[]>();
-  for (const b of boxes.values()) rows.set(depth.get(b.key)!, [...(rows.get(depth.get(b.key)!) ?? []), b]);
-  const ordered = [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, row]) => row);
-  const widest = Math.max(1, ...ordered.map((row) => row.length));
-  const width = PAD_X * 2 + widest * BOX_W + (widest - 1) * COL_GAP;
-  const neighbours = new Map<string, string[]>();
-  const near = (a: string, b: string) => neighbours.set(a, [...(neighbours.get(a) ?? []), b]);
-  for (const [a, b] of causal) {
-    near(a, b);
-    near(b, a);
-  }
-  for (const j of joins) {
-    near(j.from, j.to);
-    near(j.to, j.from);
-  }
-  // Same name (Service and Deployment "api", pod "api-7d9f-x") side by side.
-  const family = (b: Box) => (b.resource.kind === "Pod" ? b.resource.name.replace(/-[a-z0-9]+-[a-z0-9]+$/, "") : b.resource.name);
-
-  const slot = new Map<string, number>();
-  let y = PAD;
-  for (const row of ordered) {
-    const pos = (b: Box) => {
-      const p = (neighbours.get(b.key) ?? []).filter((k) => slot.has(k)).map((k) => slot.get(k)!);
-      return p.length ? p.reduce((s, v) => s + v, 0) / p.length : Number.POSITIVE_INFINITY;
-    };
-    row.sort(
-      (a, b) =>
-        pos(a) - pos(b) ||
-        family(a).localeCompare(family(b)) ||
-        KIND_ORDER.indexOf(a.resource.kind) - KIND_ORDER.indexOf(b.resource.kind),
-    );
-    const rowWidth = row.length * BOX_W + (row.length - 1) * COL_GAP;
-    const left = (width - rowWidth) / 2;
-    row.forEach((b, i) => {
-      slot.set(b.key, i + (widest - row.length) / 2); // centred rows: compare on the same scale
-      b.x = left + i * (BOX_W + COL_GAP);
-      b.y = y;
-    });
-    y += Math.max(...row.map((b) => b.h)) + ROW_GAP;
-  }
-  return { width, height: y - ROW_GAP + PAD };
+export function EventMark({
+  category,
+  linked = true,
+  size = 44,
+}: {
+  category: EventCategory;
+  /** false: found, but it explains no symptom. */
+  linked?: boolean;
+  size?: number;
+}) {
+  const { icon: Icon, text } = CATEGORY[category];
+  return (
+    <span aria-hidden className={cn("relative flex shrink-0 items-center justify-center", text)} style={{ width: size, height: size }}>
+      <svg viewBox="0 0 44 44" className="absolute inset-0 size-full overflow-visible">
+        <path
+          d={SHAPE[category]}
+          className={linked ? "fill-current" : "fill-[var(--card)] stroke-current"}
+          strokeWidth={linked ? 0 : 1.5 * (44 / size)}
+          strokeDasharray={linked ? undefined : "4 3"}
+        />
+      </svg>
+      <Icon style={{ width: size * 0.45, height: size * 0.45 }} className={cn("relative", linked && "text-[var(--card)]")} />
+    </span>
+  );
 }
 
 export function CausalGraph({
+  graph,
   events,
-  edges,
-  resources,
   focus,
-  ranks,
+  end,
+  rootCause,
   path,
+  scores,
+  play = 0,
   selected,
   onSelect,
 }: {
+  graph: RcaGraph;
+  /** The events to draw. */
   events: RcaEvent[];
-  edges: RcaEdge[];
-  /** The graph's resources and their joins (graph.resources); older runs lack it. */
-  resources?: RcaResources | null;
-  /** The diagnosed namespace: resources elsewhere show theirs. */
+  /** The diagnosed namespace: services elsewhere show theirs. */
   focus: string;
-  /** event id → hypothesis rank, for the "#1" markers. */
-  ranks: Map<string, number>;
-  /** The focused cause's chain, root first: every link on it is highlighted, the rest dimmed. */
+  /** When the diagnosis ran. */
+  end: string;
+  /** The event the AI named as the root cause. */
+  rootCause?: string;
+  /** The selected cause, then every event it leads to. */
   path: string[];
+  scores?: Record<string, number>;
+  /** Raise it to draw the walk again, arrow by arrow from the symptoms. */
+  play?: number;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const view = useMemo(() => {
-    const { boxes, joins } = boxesOf(events, resources);
-    const boxOf = new Map([...boxes.values()].flatMap((b) => b.events.map((e) => [e.id, b.key] as const)));
-    const live = edges.filter((e) => boxOf.has(e.cause) && boxOf.has(e.effect));
-    const size = layout(boxes, joins, live, boxOf);
-    return { boxes, joins, live, ...size };
-  }, [events, edges, resources]);
-  const { boxes, joins, live, width, height } = view;
   const box = useRef<HTMLDivElement>(null);
-  const onPath = useMemo(() => new Set(path), [path]);
-  const pathLinks = useMemo(() => new Set(path.slice(1).map((id, i) => `${path[i]}→${id}`)), [path]);
-
-  // Where an event's row is: its box and its index inside.
-  const rowOf = useMemo(() => {
-    const m = new Map<string, { b: Box; y: number }>();
-    for (const b of boxes.values()) {
-      b.events.forEach((ev, i) => m.set(ev.id, { b, y: b.y + HEAD_H + i * ROW_H + ROW_H / 2 }));
-    }
-    return m;
-  }, [boxes]);
-
-  // A graph a little wider than its column shrinks to fit (down to MIN_SCALE, still
-  // readable); a wider one scrolls sideways, and the focused root is brought to the middle
-  // so "focus a cause" never needs a hunt across the graph.
-  const root = path[0];
+  const [width, setWidth] = useState(0);
   useEffect(() => {
-    const el = box.current;
-    const at = root ? rowOf.get(root) : undefined;
-    if (!el || !at || el.scrollWidth <= el.clientWidth) return;
-    const scale = el.scrollWidth / width;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({
-      left: Math.max(0, (at.b.x + BOX_W / 2) * scale - el.clientWidth / 2),
-      behavior: reduce ? "auto" : "smooth",
-    });
-  }, [root, rowOf, width]);
+    if (!box.current) return;
+    const seen = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, []);
+
+  const back = scores !== undefined;
+  const view = useMemo(() => {
+    const views = LAYOUTS.map((l) => arrange(events, graph.edges, l, back, rootCause));
+    return views.find((v) => v.width <= width) ?? views.reduce((a, b) => (b.width < a.width ? b : a));
+  }, [events, graph, rootCause, back, width]);
+  const { across, card: cardWidth, why } = view.layout;
+
+  // A large graph scrolls inside its box: bring the selected cause into it.
+  const start = path[0];
+  useEffect(() => {
+    if (view.width <= width) return;
+    const card = view.cards.find((c) => c.event.id === start);
+    if (!box.current || !card) return;
+    box.current.scrollLeft = card.x - box.current.clientWidth / 2;
+    box.current.scrollTop = card.y - box.current.clientHeight / 2;
+  }, [start, view, width]);
+
+  const order = useMemo(() => stepsFrom(graph), [graph]);
+  const best = Math.max(...Object.values(scores ?? {}));
 
   return (
-    <div ref={box} className="overflow-x-auto rounded-lg border bg-[var(--card)]">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ width: "100%", maxWidth: width, minWidth: Math.round(width * MIN_SCALE) }}
+    <div ref={box} className="max-h-[80vh] overflow-auto rounded-lg border bg-[var(--card)]">
+      <div className="sticky top-0 z-10 mx-auto h-10 bg-[var(--card)] text-sm font-semibold" style={{ width: view.width }}>
+        <span className="absolute bottom-1 -translate-x-1/2" style={{ left: across ? view.first : "50%" }}>
+          Cause
+        </span>
+        {across && (
+          <span className="absolute bottom-1 -translate-x-1/2" style={{ left: view.last }}>
+            Symptom
+          </span>
+        )}
+      </div>
+      <div
         role="group"
-        aria-label={`Causal graph: ${events.length} events on ${boxes.size} resources, ${live.length} causal links. Causes on top, symptoms below.`}
-        className="mx-auto block h-auto"
+        aria-label={`Causal graph of ${events.length} events, from causes to symptoms`}
+        className="relative mx-auto"
+        style={{ width: view.width, height: view.height }}
       >
-        <defs>
-          <marker id="rca-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z" className="fill-[var(--muted-foreground)]" />
-          </marker>
-          <marker id="rca-arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z" className="fill-[var(--brand)]" />
-          </marker>
-          <marker id="rca-join" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M0,0 L10,5 L0,10 z" className="fill-[var(--muted-foreground)] opacity-60" />
-          </marker>
-        </defs>
-
-        {joins.map(join)}
-
-        {[...boxes.values()].map((b) => {
-          const r = b.resource;
-          const kind = r.sub || r.kind;
-          const where = r.namespace && r.namespace !== focus ? `${kind} · ${r.namespace}` : kind;
-          return (
-            <g key={b.key}>
-              <rect
-                x={b.x}
-                y={b.y}
-                width={BOX_W}
-                height={b.h}
-                rx={8}
-                className="fill-[var(--background)] stroke-[var(--border)]"
-                strokeDasharray={b.events.length ? undefined : "4 3"}
+        <svg key={play} aria-hidden width={view.width} height={view.height} className="absolute inset-0">
+          <defs>
+            {(["muted-foreground", "brand"] as const).map((colour) => (
+              <marker
+                key={colour}
+                id={`rca-${colour}`}
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="12"
+                markerHeight="12"
+                markerUnits="userSpaceOnUse"
+                orient="auto"
+              >
+                <path d="M0,0 L10,5 L0,10 z" style={{ fill: `var(--${colour})` }} />
+              </marker>
+            ))}
+          </defs>
+          {view.links.map(({ edge, points, unknown }) => {
+            const on = !unknown && path.includes(edge.cause);
+            const colour = on ? "brand" : "muted-foreground";
+            return (
+              <path
+                key={`${edge.cause}→${edge.effect}`}
+                d={rounded(back ? [...points].reverse() : points)}
+                fill="none"
+                pathLength={unknown ? undefined : 1}
+                strokeWidth={on ? 2.5 : 1.5}
+                strokeDasharray={unknown ? "5 5" : undefined}
+                markerEnd={`url(#rca-${colour})`}
+                style={{ stroke: `var(--${colour})`, animationDelay: `${(order.get(edge.effect) ?? 0) * 0.7}s` }}
+                className={cn(back && play > 0 && !unknown && "rca-walk")}
               />
-              <text x={b.x + 10} y={b.y + 15} className="fill-[var(--muted-foreground)] text-[10px]">
-                {clip(where, 38)}
-              </text>
-              <text x={b.x + 10} y={b.y + 31} className="fill-[var(--foreground)] font-mono text-[12px] font-semibold">
-                <title>{`${kind} ${r.namespace ? `${r.namespace}/` : ""}${r.name}`}</title>
-                {clip(r.name, 30)}
-              </text>
-              {b.events.length === 0 && (
-                <text x={b.x + 10} y={b.y + HEAD_H + ROW_H / 2 + 4} className="fill-[var(--muted-foreground)] text-[11px] italic">
-                  No event detected
-                </text>
+            );
+          })}
+        </svg>
+
+        {view.links.map(
+          ({ edge, label, words }) =>
+            words && (
+              <p
+                key={`${edge.cause}→${edge.effect}`}
+                className={cn("absolute flex -translate-x-1/2 justify-center text-center text-xs leading-4", across ? "items-end" : "items-center")}
+                style={{ left: label.x, top: label.y - label.height / 2, width: why, height: across ? label.height / 2 - 6 : label.height }}
+              >
+                <span className="bg-[var(--card)] tabular-nums">{words}</span>
+              </p>
+            ),
+        )}
+
+        {view.links.map(
+          ({ edge, unknown }) =>
+            unknown && (
+              <p
+                key={edge.cause}
+                className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 px-4 text-xs text-[var(--muted-foreground)]"
+                style={{ left: unknown.x, top: unknown.y, width: cardWidth }}
+              >
+                <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-current text-xl font-semibold">
+                  ?
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold">Cause not found</span>
+                  No rule links it to another event
+                </span>
+              </p>
+            ),
+        )}
+
+        {view.cards.map(({ event: ev, x, y, height }) => {
+          const score = scores?.[ev.id];
+          const service = serviceOf(ev.entity).split("/");
+          const elsewhere = ev.entity.namespace && ev.entity.namespace !== focus;
+          const more = detail(ev);
+          return (
+            <button
+              key={ev.id}
+              type="button"
+              aria-pressed={selected === ev.id}
+              aria-label={`${ev.title} on ${entityLabel(ev.entity)} at ${clock(ev.start)}: ${ev.summary}${score === undefined ? "" : `. Score ${percent(score)}`}`}
+              onClick={() => onSelect(ev.id)}
+              style={{ left: x - cardWidth / 2, top: y - height / 2, width: cardWidth, height }}
+              className={cn(
+                "absolute flex items-center gap-3 rounded-lg border bg-[var(--background)] px-4 text-left outline-none",
+                "hover:bg-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                path.includes(ev.id) && "border-[var(--brand)]",
+                selected === ev.id && "ring-2 ring-[var(--foreground)]",
               )}
-              {b.events.map((ev, i) => row(ev, b, i))}
-            </g>
+            >
+              <EventMark category={ev.category} />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 break-words font-semibold leading-5">
+                  {service.length > 2 && `${service[0]} `}
+                  {service[service.length - 1]}
+                  {elsewhere && <span className="text-xs font-normal text-[var(--muted-foreground)]"> in {ev.entity.namespace}</span>}
+                </span>
+                <span className="line-clamp-2 text-sm leading-5">{ev.title}</span>
+                {more && <span className="line-clamp-2 break-words text-xs leading-4 text-[var(--muted-foreground)]">{more}</span>}
+                <span className="block text-xs leading-5 text-[var(--muted-foreground)]">
+                  {when(ev, end)}
+                </span>
+                {ev.id === rootCause && (
+                  <span className="mt-1 block h-6">
+                    <Badge tone="success">
+                      <Check aria-hidden className="size-3" /> Root cause
+                    </Badge>
+                  </span>
+                )}
+                {score !== undefined && (
+                  <span className="flex h-6 items-center gap-2">
+                    <span className="h-1.5 flex-1 rounded-full bg-[var(--muted)]">
+                      <span
+                        className={cn("block h-full rounded-full", score === best ? "bg-[var(--brand)]" : "bg-[var(--muted-foreground)]")}
+                        style={{ width: percent(score) }}
+                      />
+                    </span>
+                    <span className={cn("text-sm tabular-nums", score === best && "font-semibold")}>{percent(score)}</span>
+                  </span>
+                )}
+              </span>
+            </button>
           );
         })}
-
-        {/* Causal links over the boxes, so a link that skips a row stays readable. */}
-        {live.filter((e) => !isActive(e)).map(edge)}
-        {live.filter(isActive).map(edge)}
-      </svg>
+      </div>
+      {!across && <p className="pb-3 text-center text-sm font-semibold">Symptom</p>}
     </div>
   );
-
-  function row(ev: RcaEvent, b: Box, i: number) {
-    const rank = ranks.get(ev.id);
-    const isSelected = selected === ev.id;
-    const dimmed = onPath.size > 0 && !onPath.has(ev.id) && !isSelected;
-    const y = b.y + HEAD_H + i * ROW_H;
-    const label = `${ev.title} on ${b.resource.sub || b.resource.kind} ${b.resource.name}: ${ev.summary}${
-      rank ? `. Root-cause candidate #${rank}` : ""
-    }`;
-    return (
-      <g
-        key={ev.id}
-        role="button"
-        tabIndex={0}
-        aria-label={label}
-        aria-pressed={isSelected}
-        onClick={() => onSelect(ev.id)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelect(ev.id);
-          }
-        }}
-        className={cn(
-          "group cursor-pointer outline-none transition-opacity motion-reduce:transition-none",
-          dimmed && "opacity-40 hover:opacity-100",
-        )}
-      >
-        <rect
-          x={b.x + 4}
-          y={y + 1}
-          width={BOX_W - 8}
-          height={ROW_H - 2}
-          rx={5}
-          className={cn(
-            "fill-transparent stroke-transparent group-hover:fill-[var(--muted)] group-focus-visible:stroke-[var(--ring)]",
-            onPath.has(ev.id) && "stroke-[var(--brand)]",
-            isSelected && "fill-[var(--muted)] stroke-[var(--foreground)]",
-          )}
-          strokeWidth={isSelected ? 2 : 1.5}
-        />
-        <rect x={b.x + 10} y={y + 8} width={10} height={10} rx={2} className={BAR[ev.category]} />
-        <text x={b.x + 27} y={y + 17} className="fill-[var(--foreground)] text-[12px] font-medium">
-          <title>{ev.summary}</title>
-          {clip(ev.title, rank !== undefined ? 25 : 29)}
-        </text>
-        {rank !== undefined && (
-          <g>
-            <rect x={b.x + BOX_W - 38} y={y + 5} width={26} height={16} rx={8} className="fill-[var(--primary)]" />
-            <text
-              x={b.x + BOX_W - 25}
-              y={y + 17}
-              textAnchor="middle"
-              className="fill-[var(--primary-foreground)] text-[10px] font-semibold"
-            >
-              #{rank}
-            </text>
-          </g>
-        )}
-      </g>
-    );
-  }
-
-  function isActive(e: RcaEdge): boolean {
-    if (pathLinks.size) return pathLinks.has(`${e.cause}→${e.effect}`);
-    return selected === e.cause || selected === e.effect;
-  }
-
-  /**
-   * A causal link, from the cause's row to the effect's row. It enters a box from a side
-   * only when that box lies wholly on that side; boxes that overlap in x (one above the
-   * other, or the same box) are joined round the outside, on the side the effect leans to,
-   * so a link never cuts across a box's header or rows.
-   */
-  function edge(e: RcaEdge) {
-    const a = rowOf.get(e.cause)!;
-    const b = rowOf.get(e.effect)!;
-    const [ax0, ax1, bx0, bx1] = [a.b.x, a.b.x + BOX_W, b.b.x, b.b.x + BOX_W];
-    let d: string;
-    if (a.b !== b.b && bx0 >= ax1) {
-      d = `M${ax1},${a.y} C${ax1 + 40},${a.y} ${bx0 - 40},${b.y} ${bx0 - 2},${b.y}`;
-    } else if (a.b !== b.b && bx1 <= ax0) {
-      d = `M${ax0},${a.y} C${ax0 - 40},${a.y} ${bx1 + 40},${b.y} ${bx1 + 2},${b.y}`;
-    } else if (a.b !== b.b && bx0 < ax0) {
-      const x = Math.min(ax0, bx0) - LOOP;
-      d = `M${ax0},${a.y} C${x},${a.y} ${x},${b.y} ${bx0 - 2},${b.y}`;
-    } else {
-      const x = Math.max(ax1, bx1) + LOOP;
-      d = `M${ax1},${a.y} C${x},${a.y} ${x},${b.y} ${bx1 + 2},${b.y}`;
-    }
-    const active = isActive(e);
-    return (
-      <path
-        key={`${e.cause}→${e.effect}`}
-        d={d}
-        fill="none"
-        markerEnd={active ? "url(#rca-arrow-on)" : "url(#rca-arrow)"}
-        strokeWidth={active ? 2.5 + e.weight * 1.5 : 1 + e.weight * 2}
-        className={cn(
-          "transition-opacity motion-reduce:transition-none",
-          active ? "stroke-[var(--brand)] opacity-100" : "stroke-[var(--muted-foreground)]",
-          !active && (pathLinks.size ? "opacity-20" : "opacity-50"),
-        )}
-      >
-        <title>{`${e.rule} (weight ${e.weight.toFixed(2)}): ${e.why}`}</title>
-      </path>
-    );
-  }
-
-  /** How two resources are joined: owns, selects, calls…, box edge to box edge. */
-  function join(j: Join) {
-    const a = boxes.get(j.from)!;
-    const b = boxes.get(j.to)!;
-    let x1: number, y1: number, x2: number, y2: number;
-    if (a.y === b.y) {
-      const right = b.x > a.x;
-      x1 = right ? a.x + BOX_W : a.x;
-      x2 = right ? b.x : b.x + BOX_W;
-      y1 = y2 = a.y + HEAD_H / 2;
-    } else {
-      const down = b.y > a.y;
-      // Boxes that overlap in x are joined by a straight vertical line through the overlap.
-      const lo = Math.max(a.x, b.x);
-      const hi = Math.min(a.x, b.x) + BOX_W;
-      x1 = hi - lo > 24 ? (lo + hi) / 2 : a.x + BOX_W / 2;
-      x2 = hi - lo > 24 ? x1 : b.x + BOX_W / 2;
-      y1 = down ? a.y + a.h : a.y;
-      y2 = down ? b.y : b.y + b.h;
-    }
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2;
-    return (
-      <g key={`${j.kind}:${j.from}→${j.to}`}>
-        <line
-          x1={x1}
-          y1={y1}
-          x2={x2}
-          y2={y2}
-          markerEnd="url(#rca-join)"
-          strokeWidth={1.25}
-          strokeDasharray={j.declared ? "5 3" : undefined}
-          className="stroke-[var(--muted-foreground)] opacity-60"
-        >
-          <title>{j.title}</title>
-        </line>
-        <text
-          x={a.y === b.y ? mx : mx + 5}
-          y={a.y === b.y ? my - 4 : my + 3}
-          textAnchor={a.y === b.y ? "middle" : "start"}
-          // A halo in the card colour keeps the label readable over any line under it.
-          style={{ paintOrder: "stroke", strokeWidth: 3, strokeLinejoin: "round" }}
-          className="fill-[var(--muted-foreground)] stroke-[var(--card)] text-[10px]"
-        >
-          {LINK_LABEL[j.kind] ?? j.kind}
-        </text>
-      </g>
-    );
-  }
 }
 
-export function GraphLegend() {
-  return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]" aria-label="Legend">
-      {(Object.keys(CATEGORY) as EventCategory[]).map((c) => (
-        <li key={c} className="flex items-center gap-1.5">
-          <svg aria-hidden width="10" height="10">
-            <rect width="10" height="10" rx="2" className={BAR[c]} />
-          </svg>
-          {CATEGORY[c].label}
-        </li>
-      ))}
-      <li className="flex items-center gap-1.5">
-        <svg aria-hidden width="22" height="10">
-          <line x1="0" y1="5" x2="22" y2="5" strokeWidth="2" className="stroke-[var(--brand)]" />
-        </svg>
-        Causal link (hover for its rule)
-      </li>
-      <li className="flex items-center gap-1.5">
-        <svg aria-hidden width="22" height="10">
-          <line x1="0" y1="5" x2="22" y2="5" strokeWidth="1.25" className="stroke-[var(--muted-foreground)] opacity-60" />
-        </svg>
-        Owns, selects, calls (dashed: declared in config only)
-      </li>
-      <li>Boxes are the resources the events happened on.</li>
-    </ul>
-  );
+type Point = { x: number; y: number };
+
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+/** Kubernetes doesn't always say since when: such a state carries the time of the diagnosis (`end`). */
+export const when = (e: RcaEvent, end: string) =>
+  new Date(e.start).getTime() === new Date(end).getTime() ? "Seen at diagnosis" : `At ${clock(e.start)}`;
+
+/** Where the cards, the arrows and their words go. */
+function arrange(events: RcaEvent[], edges: RcaEdge[], layout: Layout, back: boolean, first?: string) {
+  const { across, card, why, gap } = layout;
+  // How many arrows from an event to the last symptom it leads to.
+  const known = new Map<string, number>();
+  const left = (id: string): number => {
+    if (!known.has(id)) {
+      known.set(id, 0);
+      known.set(id, Math.max(0, ...edges.filter((e) => e.cause === id).map((e) => 1 + left(e.effect))));
+    }
+    return known.get(id)!;
+  };
+  const longest = Math.max(1, ...events.map((e) => left(e.id)));
+
+  const alone = events.filter((e) => !edges.some((l) => l.cause === e.id || l.effect === e.id));
+  const unknown = alone.map((e) => ({ cause: `?${e.id}`, effect: e.id, rule: "", weight: 0, why: "" }));
+  const into = (id: string) => edges.filter((e) => e.effect === id).reduce((sum, e) => sum + e.weight, 0);
+  const words = (e: RcaEdge) =>
+    !e.why ? "" : back ? percent(e.weight / into(e.effect)) : edges.length <= WHY_UP_TO ? e.why : "";
+
+  const g = new Graph();
+  g.setGraph({ rankdir: across ? "LR" : "TB", ranker: "longest-path", nodesep: 28, ranksep: gap, marginx: 16, marginy: 16 });
+  for (const e of [...events].sort((a, b) => a.start.localeCompare(b.start))) {
+    if (alone.includes(e)) g.setNode(`?${e.id}`, { width: card, height: 60 });
+    g.setNode(e.id, { width: card, height: cardHeight(e, card, e.id === first, back) });
+  }
+  for (const e of [...edges, ...unknown]) {
+    const lines = Math.ceil(words(e).length / (why / 6.3));
+    // Whatever nothing caused starts in the first column, however short its chain.
+    const root = !edges.some((o) => o.effect === e.cause);
+    g.setEdge(e.cause, e.effect, {
+      minlen: root ? longest - left(e.effect) : 1,
+      width: lines ? why : 0,
+      // Across, the words stand on the line: as much room again below it keeps them clear.
+      height: lines ? (lines * 16 + 8) * (across ? 2 : 1) : 0,
+      labelpos: "c",
+    });
+  }
+  // The root cause on top of its column.
+  place(g, { constraints: first ? g.nodes().filter((id) => id !== first).map((id) => ({ left: first, right: id })) : [] });
+
+  const size = g.graph() as { width?: number; height?: number };
+  type Box = Point & { width: number; height: number };
+  const node = (id: string) => g.node(id) as Box;
+  const cards = events.map((event) => ({ event, ...node(event.id) }));
+  const columns = new Set(across ? g.nodes().map((id) => Math.round(node(id).x)) : []);
+  const links = [...edges, ...unknown].map((edge) => {
+    const label = g.edge(edge.cause, edge.effect) as Point & { height: number; points: Point[] };
+    const way = Math.sign(across ? node(edge.effect).x - node(edge.cause).x : node(edge.effect).y - node(edge.cause).y);
+    // Straight on where it passes cards or carries words, so that it touches neither.
+    const between = label.points.slice(1, -1).flatMap((p) => {
+      const worded = words(edge) !== "" && p.x === label.x && p.y === label.y;
+      const half = (way * (columns.has(Math.round(p.x)) ? card : !worded ? 0 : across ? why : label.height)) / 2;
+      const on = (by: number) => (across ? { x: p.x + by, y: p.y } : { x: p.x, y: p.y + by });
+      return half ? [on(-half), on(half)] : [p];
+    });
+    return {
+      edge,
+      label,
+      words: words(edge),
+      points: [...side(node(edge.cause), way, across), ...between, ...side(node(edge.effect), -way, across).reverse()],
+      unknown: edge.why ? undefined : node(edge.cause),
+    };
+  });
+  const xs = [...cards, ...links.flatMap((l) => l.unknown ?? [])].map((p) => p.x);
+  return { layout, cards, links, width: size.width ?? 0, height: size.height ?? 0, first: Math.min(...xs), last: Math.max(...xs) };
+}
+
+/** The middle of a card's side and a point straight out of it: arrows leave and enter there. */
+function side(card: Point & { width: number; height: number }, way: number, across: boolean): Point[] {
+  const at = (out: number) =>
+    across ? { x: card.x + way * (card.width / 2 + out), y: card.y } : { x: card.x, y: card.y + way * (card.height / 2 + out) };
+  return [at(0), at(16)];
+}
+
+/** As high as its texts need. */
+function cardHeight(e: RcaEvent, width: number, root: boolean, scored: boolean): number {
+  const lines = (text: string, char: number) => Math.min(2, Math.ceil((text.length * char) / (width - 90)));
+  return 44 + 20 * lines(e.entity.name, 8.6) + 20 * lines(e.title, 7.3) + 16 * lines(detail(e), 6.3) + (root ? 28 : 0) + (scored ? 24 : 0);
+}
+
+/** What the title doesn't say yet ("5xx share 100%"), without the service: the card names it above. */
+function detail(e: RcaEvent): string {
+  const { name } = e.entity;
+  const text = e.summary
+    .replace(` on ${name}`, "")
+    .replace(new RegExp(`^(\\w+ )?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:? `), "");
+  const title = e.title.toLowerCase().split(" ");
+  const said = title.filter((word) => text.toLowerCase().split(" ").includes(word)).length;
+  return said >= title.length / 2 ? "" : text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "namespace/workload" for a workload, its pods and its Service; "kind/namespace/name" for the rest. */
+function serviceOf(e: RcaEntity): string {
+  // What Kubernetes adds to a pod's name: random letters (it never uses vowels), or a number.
+  const pod = /(-[bcdfghjklmnpqrstvwxz2456789]{6,10})?-[bcdfghjklmnpqrstvwxz2456789]{5}$|-\d+$/;
+  if (e.kind === "Pod") return `${e.namespace}/${e.name.replace(pod, "")}`;
+  return ["Workload", "Service"].includes(e.kind) ? `${e.namespace}/${e.name}` : `${e.kind}/${e.namespace ?? "-"}/${e.name}`;
+}
+
+/** How many arrows back from a symptom each event is. */
+function stepsFrom({ seeds, edges }: RcaGraph): Map<string, number> {
+  const steps = new Map(seeds.map((id) => [id, 0]));
+  for (const [id, n] of steps) {
+    for (const e of edges) if (e.effect === id && !steps.has(e.cause)) steps.set(e.cause, n + 1);
+  }
+  return steps;
+}
+
+/** Straight lines with rounded corners. */
+function rounded(points: Point[], radius = 16): string {
+  const toward = (p: Point, to: Point) => {
+    const length = Math.hypot(to.x - p.x, to.y - p.y) || 1;
+    const r = Math.min(radius, length / 2) / length;
+    return `${p.x + (to.x - p.x) * r},${p.y + (to.y - p.y) * r}`;
+  };
+  const corners = points
+    .slice(1, -1)
+    .map((p, i) => `L${toward(p, points[i])} Q${p.x},${p.y} ${toward(p, points[i + 2])}`);
+  const last = points[points.length - 1];
+  return `M${points[0].x},${points[0].y} ${corners.join(" ")} L${last.x},${last.y}`;
 }
