@@ -78,7 +78,7 @@ class RcaRun(Base):
     approval_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("approvals.id", ondelete="SET NULL"), nullable=True
     )
-    # Alertmanager runs: deduplicates repeated notifications of one alert.
+    # No longer written (alert-triggered runs were removed); old runs keep it.
     alert_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -114,8 +114,7 @@ class RcaHypothesis(Base):
     rules: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # Set by the LLM step: confirmed | refuted | unclear.
     verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    # A person's judgement (engineer+), or the ground truth of an evaluation
-    # scenario: correct | wrong. Feeds rca_weights (app/modules/rca/learning.py).
+    # correct | wrong. No longer written (learning from feedback was removed); old rows keep it.
     feedback: Mapped[str | None] = mapped_column(String(16), nullable=True)
     feedback_by_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -124,13 +123,8 @@ class RcaHypothesis(Base):
 
 
 class RcaWeight(Base):
-    """What feedback taught: how often a rule / an event type was right or wrong.
-
-    Key `rule:<id>` or `type:<EventType>`. The factor applied to the rule's
-    weight or the type's prior is computed from these counts at analysis time
-    (learning.factor) — storing counts, not the factor, keeps the smoothing
-    changeable without rewriting history.
-    """
+    """No longer read or written: learning from feedback was removed. The table stays so that a
+    deploy doesn't delete the counts already collected."""
 
     __tablename__ = "rca_weights"
 

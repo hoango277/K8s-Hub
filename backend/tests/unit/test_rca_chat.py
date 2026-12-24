@@ -235,6 +235,41 @@ async def test_get_diagnosis_applies_the_same_visibility_rule(monkeypatch):
     assert "UUID" in await rca_tools.get_diagnosis.ainvoke({"run_id": "latest"}, config=config)
 
 
+async def test_diagnose_incident_answers_with_the_run_it_stored(monkeypatch):
+    """Create, execute without the report, then read back like get_diagnosis does."""
+    done = []
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    async def create_run(**kw):
+        assert kw["trigger"] == "chat" and kw["namespace"] == "langfuse"
+        return NS(id=RUN_ID)
+
+    async def execute_run(run_id, *, with_report):
+        done.append((run_id, with_report))
+
+    async def get_visible(db, run_id, user):
+        return run(trigger="chat", report_status="none", report=None)
+
+    async def hypotheses(db, run_id):
+        return [hyp()]
+
+    monkeypatch.setattr(rca_tools.pipeline, "create_run", create_run)
+    monkeypatch.setattr(rca_tools.pipeline, "execute_run", execute_run)
+    monkeypatch.setattr(rca_tools, "get_sessionmaker", lambda: Session)
+    monkeypatch.setattr(access, "get_visible", get_visible)
+    monkeypatch.setattr(access, "hypotheses", hypotheses)
+    out = await rca_tools.diagnose_incident.ainvoke({"namespace": "langfuse"})
+    assert done == [(RUN_ID, False)]
+    assert "#1 Container restarted on Pod langfuse/keeper-0 (score 0.62)" in out
+    assert "leads to: Pod not ready" in out and f"/rca/{RUN_ID}" in out
+
+
 def test_get_diagnosis_output_is_treated_as_cluster_data():
     """It is in the tool registry, so the injection guard wraps its output untrusted."""
     from app.modules.tools.registry import registry

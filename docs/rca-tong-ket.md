@@ -17,7 +17,7 @@ bảng approvals ─┘   ký tự            không cạnh)                    
 ```
 
 - **Kích hoạt:** nút trên trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager (đã chạy
-  thật từ lab1), quét định kỳ.
+  thật từ lab1), quét định kỳ. Hai cách sau và phần học từ phản hồi đã bỏ khỏi mã ngày 23/12/2026.
 - **Nguyên tắc:** LLM không bao giờ nhận log/metric thô; mọi thứ AI trả về đi qua validator; bản sửa chỉ
   được chọn trong danh sách tính sẵn và luôn chờ engineer duyệt.
 

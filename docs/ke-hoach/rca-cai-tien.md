@@ -10,7 +10,7 @@
 | 1. RCA toàn cụm (chéo namespace) | **Xong** (08/10/2026) | Snapshot cả cụm; phạm vi = namespace + phụ thuộc 2 bước, mở rộng thêm một vòng khi log/trace lộ phụ thuộc mới; chẩn đoán cả cụm (`namespace="*"`); 47 luật lan lỗi qua phụ thuộc. Chạy thật: `langfuse` tự kéo `database` vào |
 | 2. Đồ thị gọi từ mọi nguồn | **Xong** | config, metric (Beyla `http_client_*`/`db_client_*`, khớp tiền tố khi duy nhất), trace, log, annotation; mỗi cạnh ghi nguồn. lab1: 31 cạnh, `langfuse-worker → clickhouse` có cả config + metric |
 | 3. Thêm nguồn thay đổi | **Xong** | ControllerRevision, Argo CD, Helm (metadata Secret), SecretChange (metadata), tạo mới ×0,4 |
-| 4. Học trọng số từ phản hồi | **Xong** | Nút Right cause / Not it (engineer+), bảng `rca_weights`, hệ số kẹp [0,5; 1,5], `rca_eval --feedback`. Chưa có dữ liệu phản hồi thật |
+| 4. Học trọng số từ phản hồi | Xong, **đã bỏ 23/12/2026** | Nút Right cause / Not it (engineer+), bảng `rca_weights`, hệ số kẹp [0,5; 1,5], `rca_eval --feedback`. Chưa có dữ liệu phản hồi thật |
 | 5. Phát hiện bất thường tốt hơn | **Xong** | change-point, so với hôm qua, MemoryLeak, nền log 6 giờ |
 
 ## Dữ liệu có sẵn trên lab1 (kiểm ngày 07/10/2026, chỉ đọc)

@@ -73,7 +73,6 @@ async def run_rca(
     provider: str | None,
     model: str | None,
     with_report: bool = True,
-    feedback: bool = False,
 ) -> None:
     from sqlalchemy import select
 
@@ -110,14 +109,6 @@ async def run_rca(
         return
     r.rca_ranked = [h.event_id for h in hyps]
     r.rca_hit_rank = next((h.rank for h in hyps if matches(h.event_id, s)), None)
-    if feedback and hyps:
-        # The scenario's ground truth as feedback (learning.py): the true cause is
-        # "right", everything ranked above it "not it" (all of the top-3 if missed).
-        from app.modules.rca import learning
-
-        last = r.rca_hit_rank or len(hyps)
-        for h in hyps[:last]:
-            await learning.record(run.id, h.rank, h.rank == r.rca_hit_rank, by=REQUESTER)
     rep = row.report or {}
     tokens = rep.get("tokens") or {}
     r.rca_tokens = int(tokens.get("input", 0)) + int(tokens.get("output", 0))
@@ -222,7 +213,6 @@ async def run_scenario(s: Scenario, args: argparse.Namespace) -> Result:
             args.provider,
             args.model,
             with_report=not args.no_report,
-            feedback=args.feedback,
         )
         print(f"  RCA: hit@{r.rca_hit_rank} ai_hit={r.ai_hit} ranked={r.rca_ranked}")
         if not args.no_baseline:
@@ -309,11 +299,6 @@ async def main() -> None:
     parser.add_argument("--no-baseline", action="store_true", help="skip the LLM-only baseline")
     parser.add_argument(
         "--no-report", action="store_true", help="skip the AI report (ranking only, no LLM)"
-    )
-    parser.add_argument(
-        "--feedback",
-        action="store_true",
-        help="record each scenario's ground truth as feedback (trains rca_weights)",
     )
     parser.add_argument("--keep", action="store_true", help="leave the last fault in place")
     parser.add_argument("--provider")

@@ -104,13 +104,15 @@ export function Fold({
   summary,
   children,
   className,
+  defaultOpen,
 }: {
   summary: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  defaultOpen?: boolean;
 }) {
   return (
-    <details className={cn("group", className)}>
+    <details open={defaultOpen} className={cn("group", className)}>
       <summary
         className={cn(
           "flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm text-[var(--muted-foreground)] outline-none",

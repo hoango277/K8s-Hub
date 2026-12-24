@@ -5,7 +5,6 @@ TODO: initialize Redis.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -109,16 +108,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             lf.get("error") or "server rejected the request",
         )
 
-    # Periodic diagnosis scan. Idle (re-checks its settings every minute) until
-    # RCA_SCAN_INTERVAL_MINUTES and RCA_SCAN_NAMESPACES are set.
-    from app.modules.rca import scanner
-
-    scan_task = asyncio.create_task(scanner.loop(), name="rca-scanner")
-
     yield
 
     # --- shutdown ---
-    scan_task.cancel()
     # Flush traces still in the queue BEFORE closing everything, otherwise the
     # last turns will never reach Langfuse.
     shutdown_langfuse()

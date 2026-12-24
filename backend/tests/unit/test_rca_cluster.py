@@ -29,9 +29,9 @@ def iso(minutes: float) -> str:
     return (T0 + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
 
 
-def deploy(ns: str, name: str, env: list | None = None, annotations: dict | None = None) -> dict:
+def deploy(ns: str, name: str, env: list | None = None) -> dict:
     return {
-        "metadata": {"name": name, "namespace": ns, "annotations": annotations or {}},
+        "metadata": {"name": name, "namespace": ns, "annotations": {}},
         "spec": {
             "template": {
                 "metadata": {"labels": {"app": name}},
@@ -135,15 +135,6 @@ def test_config_dependencies_cross_namespace():
     }
     assert "Workload/database/pg" in callees
     assert topo.dependency_namespaces({"langfuse"}) == {"langfuse", "database"}
-
-
-def test_annotation_with_namespace_prefix():
-    snap = langfuse_and_database()
-    snap.deployments.append(
-        deploy("shop", "web", annotations={topology.DEPENDS_ON_ANNOTATION: "database/pg-rw"})
-    )
-    topo = topology.build(snap)
-    assert topo.dependencies[("Workload/shop/web", "Service/database/pg-rw")] == {"annotation"}
 
 
 def test_metric_dependencies_from_beyla_client_metrics():
@@ -397,32 +388,3 @@ def test_idle_service_without_backends_is_not_a_symptom():
     assert "ServiceNoEndpoints:Service/database/pg-ro" not in found.events
     # pg-rw is called by langfuse-worker: losing its endpoints IS a symptom.
     assert "ServiceNoEndpoints:Service/database/pg-rw" in found.events
-
-
-# --- learning from feedback -------------------------------------------------------------------
-
-
-def test_feedback_factor_is_smoothed_and_clamped():
-    from app.modules.rca.learning import factor
-
-    assert factor(0, 0) == 1.0
-    assert 1.4 < factor(3, 0) < 1.5 and 0.5 < factor(0, 3) < 0.6
-    assert factor(100, 0) == 1.5 and factor(0, 100) == 0.5  # never overturns the rules
-
-
-def test_learned_weights_change_the_ranking():
-    from app.modules.rca.learning import Weights
-    from app.modules.rca.model import Entity
-
-    topo = topology.build(langfuse_and_database())
-    f = Found()
-    # Two equally plausible changes, same time: a ConfigMap edit and a Secret edit.
-    f.add("ConfigChange", Entity("ConfigMap", "langfuse", "a"), T0, "edited")
-    f.add("SecretChange", Entity("Secret", "langfuse", "b"), T0, "edited")
-    graph, _ = causality.build(f.all(), topo, T0 - timedelta(hours=1))
-    before = ranking.rank(graph)[0].event_id
-    assert before.startswith("ConfigChange")  # higher hand-set prior (0.95 vs 0.9)
-    # Engineers kept marking Secret changes right and ConfigMap edits wrong.
-    learned = Weights({"type:SecretChange": 1.5, "type:ConfigChange": 0.6})
-    after = ranking.rank(graph, weights=learned)[0].event_id
-    assert after.startswith("SecretChange")

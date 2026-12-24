@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 15/12/2026 (lần 27: sửa hai lỗi phê duyệt — trigger bất biến của phiếu chặn xoá hội thoại, fix RCA do engineer bấm Propose tự chạy ở chế độ `auto`, xem mục 6; lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 24/12/2026 (lần 29: vẽ lại đồ thị nhân quả đủ mọi triệu chứng và cách PageRank lần ngược, trang chẩn đoán gọn lại, xem mục 3.12; lần 28: rút gọn mã module RCA, không đổi kết quả, xem mục 3.12; lần 27: sửa hai lỗi phê duyệt — trigger bất biến của phiếu chặn xoá hội thoại, fix RCA do engineer bấm Propose tự chạy ở chế độ `auto`, xem mục 6; lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -23,7 +23,7 @@ cho **Langfuse**: từ 11/11/2026 app không còn trang "AI observability" riên
 | Chống prompt injection gián tiếp | **Chạy được** (02/10, mở rộng 08/10/2026): kết quả tool và bằng chứng RCA đánh dấu untrusted, phát hiện lệnh cài trong dữ liệu (Anh + Việt), đề xuất lưu câu hỏi gốc + cờ, thẻ duyệt cảnh báo; đo trên kind: bị chiếm quyền 1/18 → 0/18, cảnh báo người dùng 0/18 → 17/18; che mật khẩu/token trong spec và log trước khi gửi LLM (mục 3.11) |
 | Sandbox chạy lệnh/script | **Chạy thật** cả `local` và `kubernetes` (pod sandbox đã apply lên lab1 ngày 30/09/2026) |
 | Đọc trace ứng dụng trên cụm (Grafana Tempo) | **Chạy được đầu-cuối**: 3 công cụ cho trợ lý, đã thử với Tempo thật trên lab1 |
-| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 137 luật, PageRank + **học trọng số từ phản hồi**, **tầng xếp hạng dịch vụ Multi-source BARO** (FSE 2024 / WWW 2025, mã của tác giả; 10/12/2026, nhánh `rca-baro`, chưa chạy trên lab1), AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, webhook Alertmanager, quét định kỳ, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
+| RCA (kiểu Groot, event graph) | **Chạy được đầu-cuối** (07/10/2026): chẩn đoán **cả cụm và chéo namespace**, đồ thị phụ thuộc từ config/metric/trace/log, 8 detector, 137 luật, PageRank, **tầng xếp hạng dịch vụ Multi-source BARO** (FSE 2024 / WWW 2025, mã của tác giả; 10/12/2026, nhánh `rca-baro`, chưa chạy trên lab1), AI kiểm chứng trong ngân sách tool + validator, đề xuất sửa qua phê duyệt, trang Diagnosis, tool chat `diagnose_incident`, bộ đánh giá `rca_eval`. Đã chạy thật trên lab1; đánh giá 8 kịch bản: top-1 8/8 (k8sgpt 6/8), tổng kết ở `docs/rca-tong-ket.md` (mục 3.12). Từ 10/11/2026 nối với chat ("Ask in chat", tool `get_diagnosis`) và gợi ý skill theo loại sự kiện |
 | Skills (chuẩn Agent Skills) + Tools + custom CLI tool | **Chạy được đầu-cuối** (skill mẫu, tool metrics/logs/traces chạy thật trên lab1, custom tool kiểu kubectl-ai thêm/sửa/xoá trên web). **MCP server bên ngoài**: bỏ 30/09, thêm lại 01/10/2026 — chỉ engineer/admin kết nối, chọn từng tool có cần phê duyệt; đã kiểm đầu-cuối với một MCP server thật chạy cục bộ |
 | Tracing: OTel + Langfuse (= giám sát con AI) | **Chạy thật** với Langfuse trên `lab1:30400`, đã kiểm trace đầu-cuối. Bản triển khai trên cụm (values lab1 ở repo GitOps) **chuyển sang Langfuse Cloud EU** (30/11/2026) cho nhẹ lab1. Đây là toàn bộ phần giám sát AI — trang AI observability trong app đã gỡ 11/11/2026 |
 | Đóng gói + CI/CD (Docker, Helm, Jenkins, Argo CD) | **Chạy trên lab1** (người dùng cài 01–02/12/2026; kiểm qua SSH, chỉ đọc, ngày 06/12): Argo CD app `k8s-hub` và `k8s-hub-sandbox` Synced/Healthy, image `d4919eb` do Jenkins đẩy (commit `2e3f420` vào repo GitOps **`hoango277/K8s-Hub-Gitops`**), backend 1 replica `Recreate` (ClusterIP 8000), frontend NodePort **30800**. Trước đó đã kiểm cục bộ: 2 image build bằng Docker và kaniko, 460 test pass trong container Linux, Helm `lint` + kubeconform 37/37 (mục 5) |
@@ -214,9 +214,9 @@ Các bảng đã có model và migration:
 | `tool_runs` | Lần chạy tool từ trang Skills (tab Tools) |
 | `skills`, `skill_files` | Skill tạo/import trên web (file lưu dạng bytes, đúng bố cục thư mục chuẩn) + trạng thái bật/tắt của cả skill có sẵn |
 | `skill_runs` | Mọi lần chạy script của skill (từ chat hay từ web): ai, script, tham số, exit code, output |
-| `rca_runs` | Một lần chẩn đoán: nguồn kích hoạt (cột `trig`: manual/chat/alert/scan), namespace + đối tượng, cửa sổ thời gian, trạng thái, các bước (`steps`, để trang hiện tiến trình kể cả sau khi tải lại), `graph` JSONB (sự kiện kèm bằng chứng + cạnh nhân quả), cảnh báo thiếu dữ liệu, báo cáo AI + `report_status`, `llm_trace_id`, `approval_id` của bản sửa đã đề xuất. Không xoá — là lịch sử sự cố |
-| `rca_hypotheses` | Top-3 nguyên nhân của một run: hạng, sự kiện, điểm, chuỗi nhân quả, luật, verdict của AI, **phản hồi** của engineer (`feedback`, người, thời điểm) |
-| `rca_weights` | Học từ phản hồi: số lần đúng/sai theo `rule:<id>` và `type:<loại>`; hệ số tính lúc phân tích |
+| `rca_runs` | Một lần chẩn đoán: nguồn kích hoạt (cột `trig`: manual/chat; alert/scan chỉ còn ở run cũ), namespace + đối tượng, cửa sổ thời gian, trạng thái, các bước (`steps`, để trang hiện tiến trình kể cả sau khi tải lại), `graph` JSONB (sự kiện kèm bằng chứng + cạnh nhân quả), cảnh báo thiếu dữ liệu, báo cáo AI + `report_status`, `llm_trace_id`, `approval_id` của bản sửa đã đề xuất. Không xoá — là lịch sử sự cố |
+| `rca_hypotheses` | Top-3 nguyên nhân của một run: hạng, sự kiện, điểm, chuỗi nhân quả, luật, verdict của AI (các cột `feedback*` còn trong bảng nhưng không ghi nữa) |
+| `rca_weights` | Không còn đọc hay ghi (đã bỏ học từ phản hồi 23/12/2026); giữ bảng để không xoá dữ liệu cũ |
 
 Mọi quan hệ đặt `lazy="raise"` — đọc quan hệ chưa nạp sẵn sẽ báo lỗi ngay thay vì lặng lẽ bắn thêm
 truy vấn giữa luồng bất đồng bộ. Quy ước đặt tên ràng buộc cố định trong `db/base.py` để Alembic
@@ -387,7 +387,7 @@ cùng component `ComingSoon`: giám sát con AI xem thẳng trên Langfuse (mụ
   cột** (màn ≥ 1024px): trái là **top nguyên nhân** — mỗi thẻ có các **bước tiếp theo riêng** (của AI +
   lời khuyên của engine cho đúng nguyên nhân đó) và nút **Propose** cho fix cụ thể (đánh dấu "AI pick"; fix AI đã tự đề xuất thì thay nút bằng
   "Proposed. Approve it in the AI summary above."),
-  lý do AI/chuỗi/bằng chứng trong dropdown "Why and evidence", nút Yes/No phản hồi; phải là **đồ thị
+  lý do AI/chuỗi/bằng chứng trong dropdown "Why and evidence"; phải là **đồ thị
   nhân quả dính (sticky)**, xếp **từ trên xuống** (nguyên nhân trên → triệu chứng dưới, vừa cột hẹp).
   Bấm một thẻ (hoặc mặc định: nguyên nhân AI chọn, không thì #1) là **tô cả chuỗi** từ gốc tới triệu
   chứng, làm mờ phần còn lại, cạnh được tô vẽ đè lên nút; màn hẹp thì tự cuộn tới đồ thị. Bấm một nút
@@ -427,7 +427,7 @@ Hai tầng tách bạch (quy tắc ở mục "Skill và Tool" trong `CLAUDE.md`)
 | Metrics | `pod_metrics` (cpu, memory, restarts, throttling, kèm % so với limit) | Prometheus | **chạy thật trên lab1** |
 | Logs | `search_logs` | Loki | **chạy thật trên lab1** |
 | Traces | `list_traced_services`, `search_traces`, `get_trace` | Tempo | chạy thật (đã kiểm bằng trace mẫu); Tempo chưa có trace thật |
-| Chẩn đoán | `diagnose_incident` (namespace, workload tuỳ chọn, số phút) | RCA (mục 3.12) | chạy phần tất định (~2 giây trên lab1), trả top-3 + chuỗi + bằng chứng + link `/rca/<id>`; không có CSDL thì vẫn trả kết quả, ghi "Not saved" |
+| Chẩn đoán | `diagnose_incident` (namespace, workload tuỳ chọn, số phút) | RCA (mục 3.12) | chạy phần tất định (~2 giây trên lab1), lưu lượt chạy rồi trả đúng văn bản của `get_diagnosis` (top-3, chuỗi, bằng chứng, skill, bản sửa, link `/rca/<id>`); không có CSDL thì báo không chạy được |
 | Chẩn đoán | `get_diagnosis` (id run hoặc link `/rca/<id>`) | bảng `rca_runs` | đọc một chẩn đoán đã lưu: tóm tắt AI, top nguyên nhân (chuỗi, lý do + bước tiếp theo của AI, một bằng chứng, skill gợi ý, phản hồi engineer), bản sửa, khoảng trống dữ liệu; ≤ 5.000 ký tự; quyền xem như trang Diagnosis (`rca/access.py`); che secret ngay tại nguồn (`redact_text`) và ghi `[flagged: …]` cạnh bằng chứng mà báo cáo RCA đã gắn cờ (`flagged_evidence`). Đã gọi trên CSDL thật (10/11/2026) |
 | Mọi tài nguyên | `get_resources`, `describe_resource` (Service, Ingress, Node, PVC, HPA, CRD…; tên kind/plural/tên tắt như kubectl) | Kubernetes REST + discovery (`k8s/resources.py`) | **chạy thật trên lab1** (kể cả CRD của Cilium); Secret luôn bị từ chối |
 | Đề xuất thay đổi | `scale_workload`, `restart_workload`, `set_image`, `delete_pod`, `delete_resource`, `apply_manifest` | kế hoạch → dry-run → phê duyệt (mục 3.10) | chỉ tạo đề xuất; không có ở chế độ `read_only` |
@@ -500,7 +500,7 @@ không hoàn tác được, hoàn tác luôn chờ duyệt và chỉ một cái 
 `metadata.rca-events`, khớp skill theo chuỗi, `get_diagnosis` kể cả che secret và đánh dấu bằng chứng bị gắn
 cờ, mục ngữ cảnh không mang dữ liệu cụm, luật xem run), thêm 3 test trả lời rỗng trong `test_agent_retry.py`. Từ nhánh main (08/10/2026): `test_redact.py`
 (che secret trong kết quả tool) và test mới trong `test_injection_guard.py`, `test_rca_engine.py`.
-Bảng dưới chưa liệt kê đủ: còn `test_agent_retry.py`, `test_mcp_tools.py`, `test_rca_detectors.py`, `test_rca_engine.py`, `test_rca_triggers.py`, `test_rca_cluster.py` (mục 3.12) và
+Bảng dưới chưa liệt kê đủ: còn `test_agent_retry.py`, `test_mcp_tools.py`, `test_rca_detectors.py`, `test_rca_engine.py`, `test_rca_cluster.py` (mục 3.12) và
 `test_injection_guard.py` (mục 3.11: payload của bộ đo đều bị phát hiện, log thường không bị gắn cờ,
 thẻ đóng `</tool_output>` trong dữ liệu bị vô hiệu, provenance chỉ lấy lượt hiện tại, chạy qua `ToolNode` thật).
 Lưu ý: venv thiếu `email-validator` (dù `requirements.txt` khai `pydantic[email]`) thì 1 test đỏ và
@@ -1005,7 +1005,7 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
 - Deployment tạo (hoặc xóa rồi apply lại) trong cửa sổ là `Rollout` `created=True`, `prior_factor` 0,4 như ConfigMap
   mới tạo (`changes._rollouts`); trước đây ReplicaSet đầu tiên bị bỏ qua nên việc tạo lại không để lại sự kiện nào.
 - Quan hệ `unmapped_peers` (`topology._step`): workload chưa thấy gọi ai (không có cạnh `callee`/`calls_service` từ
-  config, metric, trace, log, annotation) → các workload khác cùng namespace. 6 luật `rollout|scalechange-unmapped-*`
+  config, metric, trace, log) → các workload khác cùng namespace. 6 luật `rollout|scalechange-unmapped-*`
   (trọng số 0,4, trễ tối đa 10 phút) nối thay đổi đó với `LogErrorSpike`/`ErrorRateSpike`/`LatencySpike`; có cạnh gọi
   thì quan hệ rỗng. Bài `wrong_bin_usage` (lần chạy trên `4d77497`): `profile` apply lại với binary khác, chỉ có
   `LogErrorSpike` của `frontend`; HotelReservation không có cạnh gọi nào (Beyla gắn vào binary Go 1.17.3 đã bỏ symbol,
@@ -1032,7 +1032,8 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   đồ thị nhân quả. Giữ lại một sửa của `61dabcb`: `Event.to_json` ghi khóa thực thể ở `entity.id` chứ không ở
   `entity.key`, vì graph được lưu qua `redact_object`, hàm này che mọi trường chuỗi tên `key` (trước đó mọi
   `entity.key` lưu trong CSDL là `[REDACTED]`, không ai đọc nên không lộ ra).
-- **Đồ thị nhân quả theo tài nguyên** (11/12/2026): `Topology.resources()` lưu ở `graph.resources` các tài nguyên của
+- **Đồ thị nhân quả theo tài nguyên** (11/12/2026; đã thay ngày 23/12, `Topology.resources()` và `graph.resources` đã xoá ngày
+  24/12): `Topology.resources()` lưu ở `graph.resources` các tài nguyên của
   sự kiện trong đồ thị và những gì nối chúng: workload sở hữu Pod, workload sau Service, tối đa 4 workload đã biết gọi
   tới một workload có triệu chứng (bỏ DNS và bộ thu trace), cùng các cạnh owns/selects/calls/runs_on/uses giữa chúng
   (tối đa 40 hộp). `frontend/src/components/rca/causal-graph.tsx` vẽ mỗi tài nguyên là một hộp chứa các sự kiện của nó
@@ -1043,7 +1044,31 @@ từ stress CPU của s01 được nối với độ trễ do trễ mạng gây 
   chỉ gồm tài nguyên của sự kiện. Liên kết nhân quả chỉ đi vào hộp từ một bên khi hộp nằm hẳn bên đó; hai hộp chồng
   nhau theo trục x thì nối vòng bên ngoài, về phía hộp hệ quả lệch tới, nên không cắt ngang tiêu đề hay dòng sự kiện
   (`bc15ba9`); đồ thị rộng hơn cột thì co lại tới 0,75 trước khi cuộn ngang (`84ace0c`).
-607 test qua (thêm 7 test tích hợp cho trigger, chỉ chạy khi có `K8SHUB_TEST_POSTGRES_URL`).
+- **Đồ thị nhân quả đủ mọi triệu chứng, đứng đầu trang chẩn đoán** (23/12/2026; thay cách vẽ theo hộp tài nguyên ở mục
+  trên, vì người dùng thấy khó đọc). Thứ tự trên trang: tóm tắt của AI, đồ thị, ba thẻ nguyên nhân, rồi
+  phần thông tin nền `run-facts.tsx`: bảng "Events found" mở sẵn (giờ, chuyện gì, ở đâu, đọc từ nguồn nào, thấy gì), và hai
+  dòng bấm mới mở: dịch vụ BARO xếp hạng, dịch vụ nào gọi dịch vụ nào (`dependencies.tsx`). Bảng cách tính điểm và biểu đồ
+  request lỗi/độ trễ (`request-charts.tsx`) đã bỏ ngày 24/12 theo yêu cầu người dùng, cả trang lẫn backend (`Found.series`). Bản kể từng bước đã viết rồi bỏ trong cùng ngày theo yêu cầu người dùng; `timeline.tsx` đã xoá, bảng
+  sự kiện thay cho nó.
+  `graph-section.tsx` + `causal-graph.tsx` vẽ đồ thị như một câu: cột trái là nguyên nhân, cột phải là triệu chứng, trên mũi
+  tên ghi lý do của luật (quá 8 mũi tên thì bỏ chữ, bấm sự kiện để xem). Mỗi thẻ ghi dịch vụ, chuyện gì, lúc nào; mỗi nhóm sự
+  kiện một hình và màu (thay đổi = hình thoi, tài nguyên = lục giác, trạng thái = vuông, triệu chứng = tròn). Thẻ AI kết luận
+  có nhãn "Root cause" và nằm trên cùng. Triệu chứng không luật nào giải thích thì bên trái là dấu "?" và "Cause not found".
+  Sự kiện không nối được với triệu chứng nào không vẽ, chỉ đếm ở dòng dưới đồ thị (bảng "Events found" có đủ). Bản vẽ theo
+  trục thời gian, mỗi hàng một dịch vụ, đã bỏ trong cùng ngày vì người dùng vẫn thấy khó hiểu. Vị trí thẻ và đường mũi tên do
+  `@dagrejs/dagre` tính; thử ba cỡ, lấy cỡ đầu tiên vừa khung: ngang, ngang gọn, rồi từ trên xuống (chuỗi dài hoặc điện thoại). Trạng thái mà Kubernetes không cho biết bắt đầu từ lúc nào mang giờ
+  chẩn đoán (`changed or ctx.end`), nên trang ghi "Seen at diagnosis", không ghi giờ. Nút "Trace back (PageRank)" đảo chiều mũi
+  tên, trên mũi tên là phần trăm lượt đi, mỗi sự kiện có điểm, mũi tên vẽ lần lượt từ triệu chứng (tắt khi
+  `prefers-reduced-motion`).
+  Khi mở một lần chẩn đoán, `ranking.with_scores()` tính điểm từng sự kiện (PageRank × trọng số loại × 1,3 nếu là gốc, chia cho
+  tổng) từ sự kiện và mũi tên đã lưu, rồi trả trong `graph.scores`; không ghi vào CSDL. `graph.scores` không vào prompt của LLM (prompt chỉ có điểm của các giả thuyết). Giờ trong câu bằng chứng ghi rõ "UTC", vì trang hiện giờ
+  địa phương ngay bên cạnh. Thuật toán không đổi: so với mã trước đó trên cụm và số liệu sinh ngẫu nhiên, kết quả giống hệt.
+  Đối chiếu với điểm nguyên nhân lưu hôm 23/12 thì khớp (0,27 và 0,6885). Tên dịch vụ của một pod trên thẻ
+  suy từ tên pod (`serviceOf`). Đã chạy thật `analyze()` trên lab1 từ máy dev (30 phút: 27 giây, 6 giờ: 100 giây, phần lớn là BARO)
+  và mở một lần chẩn đoán đã lưu bằng trang mới. 24/12: chạy trọn một ca thật (`user-service` về 0, cửa sổ 20 phút, 87 giây) có
+  báo cáo AI (`openai/gpt-oss-120b` qua OpenRouter); AI chọn đúng nguyên nhân.
+
+599 test qua (thêm 7 test tích hợp cho trigger, chỉ chạy khi có `K8SHUB_TEST_POSTGRES_URL`).
 
 **Ba tầng (10/12/2026, nhánh `rca-baro`; chưa merge, chưa chạy trên lab1)** — kế hoạch
 `docs/ke-hoach/rca-baro.md`. Phần xếp hạng trước đây là công thức tự đặt; nay tầng "dịch vụ nào lỗi" là thuật
@@ -1056,12 +1081,11 @@ toán đã công bố, chạy bằng mã của tác giả:
    (Drain3, ô 15 giây) và `RCAEval.e2e.baro.mmbaro` (gói `RCAEval` 1.12.3, `dataset="re2-ss"`) xếp hạng từng chuỗi.
    Lấy 5 dịch vụ đầu, mỗi dịch vụ kèm chuỗi xếp cao nhất của nó. Ba chỗ phải xử lý quanh mã tác giả (đã thử):
    `mmbaro` lấy 1 dòng trong 15 nên bảng 15 giây được trải ra từng giây; `bocpd` luôn trả thêm chỉ số `n` ở cuối
-   (bỏ qua); mọi cột độ trễ/lỗi hằng thì `bocpd` lỗi (kiểm trước, coi là không có bất thường). Thời điểm bất thường
-   bắt đầu = sớm nhất giữa điểm đổi đầu tiên của BOCPD và lúc detector thấy request tăng bước (`hint`,
-   `start_from` ghi nguồn): trên 24 điểm 15 giây BOCPD thường không kết luận (s03–s05) hoặc trễ 1–2 phút; RCAEval
+   (bỏ qua); mọi cột độ trễ/lỗi hằng thì `bocpd` ném `ValueError` (bắt lại, coi là không có điểm đổi). Thời điểm bất thường
+   bắt đầu = sớm nhất giữa điểm đổi đầu tiên của BOCPD và lúc detector thấy request tăng bước (`hint`): trên 24 điểm 15 giây BOCPD thường không kết luận (s03–s05) hoặc trễ 1–2 phút; RCAEval
    cũng gọi `mmbaro` với thời điểm tiêm cho sẵn. Vì vậy BARO chạy SAU detector (trong thread); chỉ khi chẩn đoán một namespace (`RCA_BARO_ENABLED`, mặc định bật, chỉ qua biến môi
    trường); lỗi thì thành cảnh báo và đồ thị xếp hạng một mình.
-2. **`baro.combine` — ghép với đồ thị.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
+2. **`combine.py` — ghép với đồ thị** (tách khỏi `baro.py` ngày 23/12/2026)**.** Duyệt dịch vụ theo thứ tự BARO; mỗi dịch vụ lấy nút gốc cao điểm nhất của
    đồ thị mà bên dưới có sự kiện của dịch vụ đó (chuỗi hiển thị tính lại thành chuỗi ngắn nhất xuống dịch vụ,
    BFS); dịch vụ đã được nguyên nhân trước giải thích thì bỏ qua; không nút gốc nào giải
    thích thì tạo sự kiện `MetricAnomaly` (loại thứ 34) với bằng chứng nguồn `baro`, **xếp sau các nút gốc đã giải thích
@@ -1079,14 +1103,34 @@ không có bất thường; quá nhiều log → bỏ log kèm cảnh báo; Loki
 chuỗi đi qua dịch vụ được xếp hạng, tạo `MetricAnomaly`, giữ template ngoài tóm tắt, dừng ở k; BARO lỗi không
 làm hỏng lượt chẩn đoán.
 
+**Rút gọn mã (23/12/2026, nhánh `refactor/rca-shorter`; chưa commit, chưa merge, chưa triển khai):** 6.300 → 3.735
+dòng. **Đã bỏ** học từ phản hồi (`learning.py`, nút Yes/No, `/rca/weights`), webhook Alertmanager
+(`/rca/alerts`, `ALERTMANAGER_WEBHOOK_TOKEN`) và quét định kỳ (`RCA_SCAN_*`), theo yêu cầu chỉ giữ phần lõi. Không có
+migration: bảng `rca_weights` và các cột `feedback*`, `alert_fingerprint` còn nguyên. File trong module mang `# fmt: off` để giữ cách viết gọn.
+`baro.py` viết lại theo ba bước (`_metrics`/`_logs`, `_ask_baro`, `rank_services`), phần ghép chuyển sang `combine.py`; đã so cũ/mới trên 36 bảng số liệu ngẫu nhiên, 400 lượt ghép và số liệu thật của lần demo 23/12.
+`detectors/`: mức nghiêm trọng của từng loại sự kiện gom về `_CRITICAL` trong `detectors/__init__.py` (thay đổi = info, còn lại = warning),
+bằng chứng truyền thẳng vào `Found.add` dạng `(nguồn, câu trích, lúc)`, thêm `spec_of`/`status_of` ở `snapshot.py` và `Context.time`.
+Đã so cũ/mới trên 150 cụm sinh ngẫu nhiên (11.178 sự kiện, 34 loại, chạy qua 98% nhánh của thư mục): giống hệt.
+Phần lõi (`analyze`, `change_point`, `causality.build`, `ranking`) viết theo từng bước cho dễ đọc, thứ tự đọc ở README của module. Đã so bản cũ và bản mới trên cùng đầu vào: 400 sự cố sinh
+ngẫu nhiên (đồ thị, xếp hạng, bản sửa), 3.000 chuỗi số, trạng thái cụm và metrics thật của `test-social-network`:
+kết quả giống hệt, vẫn 137 luật và 35 loại sự kiện. Khác biệt có chủ ý: không đọc Ingress nữa và bỏ cạnh
+Ingress → Service vì không luật nào dùng. Chưa chạy một lượt chẩn đoán trọn vẹn trên cụm bằng bản mới.
+
+**Rà toàn bộ luồng (23/12/2026, cùng nhánh).** Đã bỏ những phần không ai dùng: chú thích `k8s-hub.io/depends-on` (0 lần
+trên lab1), nhánh đọc event dạng logfmt (Alloy đẩy JSON), các quan hệ ngược `node_pods`, `used_by`, `mounted_by`, `services`,
+`scales` (không luật nào đi qua), đường chạy "không có CSDL" của `diagnose_incident`. Đã gộp: hai hàm viết kết quả cho chat
+còn một (`describe_run`); câu truy vấn nguyên nhân viết ở ba nơi còn `access.hypotheses`; `remediation.for_run` cho API, chat
+và báo cáo; `remediation._advice` thành bảng `_ADVICE`. Khi Loki lỗi chỉ còn một cảnh báo thay vì hai. So cũ/mới giống hệt:
+80 cụm ngẫu nhiên, 400 sự cố, 400 lượt ghép, hai trạng thái cụm thật, 6.125 trường hợp bản sửa, lịch sử event thật của lần demo.
+
 **Tầng dữ liệu** (`backend/app/modules/rca/`):
 
 | File | Làm gì |
 |---|---|
 | `model.py` | `Entity`, `Event`, `Evidence` (≤ 300 ký tự), `CausalEdge`, `Hypothesis`; **35 loại sự kiện** (29 ban đầu + GitOpsSync, HelmRelease, SecretChange, MemoryLeak từ 08/10/2026, MetricAnomaly của tầng BARO từ 10/12/2026, ServiceChange từ 11/12/2026) kèm trọng số "khả năng là gốc" (thay đổi ~1.0, triệu chứng chung chung 0.2–0.3) |
-| `snapshot.py` | Một lượt đọc API **cả cụm** cho cả lần chạy (từ 08/10/2026): 13 loại + node, metadata Secret, Application Argo CD, song song; lỗi giống nhau gộp thành một cảnh báo |
-| `topology.py` | Đồ thị phụ thuộc từ cấu trúc Kubernetes (owner, node, config/secret, PVC, service → pod/workload, ingress, HPA) + cạnh "gọi" (`callee`/`caller`) từ chú thích `k8s-hub.io/depends-on` hoặc trace. `ensure_pod` tìm workload của pod **đã bị xoá** qua tên |
-| `events_store.py` | Kubernetes events trong cửa sổ: API (≤ 1 giờ) + Loki `{job="kubernetes-events"}` (Alloy trên lab1 đã bật từ 07/10/2026, dạng logfmt có `msg="..."` trong ngoặc kép), khử trùng; giữ lần đầu và lần cuối của event gộp |
+| `snapshot.py` | Một lượt đọc API **cả cụm** cho cả lần chạy (từ 08/10/2026): 12 loại + node, metadata Secret, Application Argo CD, song song; lỗi giống nhau gộp thành một cảnh báo |
+| `topology.py` | Đồ thị phụ thuộc từ cấu trúc Kubernetes (owner, node, config/secret, PVC, service → pod/workload, HPA) + cạnh "gọi" (`callee`/`caller`) từ config, metric, trace, log. `ensure_pod` tìm workload của pod **đã bị xoá** qua tên |
+| `events_store.py` | Kubernetes events trong cửa sổ: API (≤ 1 giờ) + Loki `{job="kubernetes-events"}` (Alloy trên lab1 đã bật từ 07/10/2026, mỗi dòng là một JSON), khử trùng; giữ lần đầu và lần cuối của event gộp |
 | `detectors/pods.py` | CrashLoop, OOMKilled, ImagePullError, ContainerConfigError, RestartSpike, PodNotReady, Evicted, Unschedulable, ProbeFailed, VolumeMountFailed |
 | `detectors/workloads.py` | ReplicasUnavailable, RolloutStuck, ServiceNoEndpoints, PvcPending, HpaAtMax |
 | `detectors/nodes.py` | NodeNotReady, NodePressure, NodeCordon, NodeSaturated (requests / allocatable ≥ 95%) |
@@ -1104,7 +1148,8 @@ làm hỏng lượt chẩn đoán.
   quả (chậm tối đa 3 phút cho độ mịn đo đạc); kết quả bắt đầu **trước cửa sổ** (crash-loop nhiều ngày)
   vẫn được nối nhưng trọng số × 0,6. Có đích (workload) mà không thấy triệu chứng thì phân tích cả
   namespace; không có triệu chứng nào thì nói rõ "không phải giải thích một sự cố".
-- `ranking.py` — **thiết kế riêng** (Groot không công bố công thức): Personalized PageRank trên đồ thị
+- `ranking.py` — dựa trên GrootRank (bài báo Groot, mục IV-C: damping 0,85, tối đa 100 vòng), khác ở chỗ chỉ khởi
+  động lại ở triệu chứng và nhân trọng số loại sự kiện: Personalized PageRank trên đồ thị
   đảo chiều (khởi động ở triệu chứng, nút không có nguyên nhân giữ người đi bộ) × trọng số loại sự kiện
   × 1,3 cho gốc; hoà điểm thì sự kiện sớm hơn thắng; chuỗi nhân quả = đường nặng nhất từ gốc tới triệu
   chứng.
@@ -1146,7 +1191,7 @@ chuỗi của nguyên nhân đó; ứng viên tính lại từ graph, không tin
 đường với nút Propose (`remediation.propose`: `allow_auto_execute=False`, dry-run + diff) nên **vẫn chờ
 engineer/admin duyệt**, không bao giờ tự chạy. Báo cáo, `report.auto_fix` (`proposed` / `skipped` + lý
 do / `failed` + lỗi) và `approval_id` ghi cùng một lần, trước khi báo cáo thành `done`. Áp cho mọi
-đường có báo cáo (alert, quét định kỳ, nút chạy, Rewrite); run đã có đề xuất thì không đề xuất lại.
+đường có báo cáo (nút chạy, chat, Rewrite); run đã có đề xuất thì không đề xuất lại.
 Bằng chứng bị gắn cờ prompt injection đi vào `risk_flags` để thẻ duyệt cảnh báo. Lỗi ở bước này không
 làm hỏng báo cáo. Có test đơn vị; **chưa chạy thử đầu-cuối trên cụm**.
 
@@ -1215,21 +1260,7 @@ không có dấu đỏ ở đâu. Nay bước lạ (vd. `scan`) cũng được h
 `test_rca_steps_contract.py` đọc hai file nguồn và báo lỗi khi danh sách bước lệch nhau. Chưa chạy
 `npm run typecheck` (máy dev chưa cài `node_modules`); test hợp đồng đã chạy: 2 passed.
 
-**Trigger tự động** (`triggers.py`, `scanner.py`):
-- `POST /api/v1/rca/alerts` — receiver webhook của Alertmanager, xác thực bằng
-  `ALERTMANAGER_WEBHOOK_TOKEN` (chỉ trong `.env`; trống = tắt, trả 503). Mỗi alert đang firing có nhãn
-  `namespace` thành một run (`trig=alert`, người yêu cầu `alertmanager@k8s-hub`) tập trung vào
-  deployment/statefulset/daemonset/pod/service trong nhãn. Chống trùng: bỏ fingerprint đã chẩn đoán trong
-  60 phút, và **mỗi đối tượng một run trong 10 phút** (pod tính là workload của nó, theo tên); các lần gửi
-  xử lý tuần tự (lock); tối đa 5 run mỗi lần gửi; luôn trả 200 để Alertmanager không gửi lại.
-  **Đã chạy thật đầu-cuối** (07/10/2026): đổi image `web` trong `rca-lab` sang tag không tồn tại →
-  Alertmanager trên lab1 (`192.168.1.28`) gọi webhook → run "From alert" xếp `Rollout` đứng đầu, báo cáo
-  AI nêu đúng image sai. Lần đó hai alert (ErrImagePull rồi ImagePullBackOff) đến cùng một giây và tạo hai
-  run trùng → đã thêm chống trùng theo đối tượng + lock.
-- Quét định kỳ: `RCA_SCAN_INTERVAL_MINUTES` (0 = tắt, mặc định) trên `RCA_SCAN_NAMESPACES`, đổi được
-  trên trang Cấu hình. Chỉ tạo run khi có triệu chứng **critical mới**; triệu chứng kéo dài chỉ chẩn đoán
-  một lần, quên sau 60 phút không thấy. Bộ nhớ "đã thấy" nằm trong tiến trình (khởi động lại thì chẩn
-  đoán lại một lần). Chạy như task trong `lifespan`.
+**Theo dõi và kinh nghiệm chạy thật:**
 - Prometheus (`/metrics`): `k8shub_rca_runs_total{trigger,outcome}`, `k8shub_rca_run_duration_seconds`.
 - Thay đổi theo kinh nghiệm chạy thật: trạng thái pod **critical** (ImagePullError, ContainerConfigError,
   Unschedulable, OOMKilled) nay cũng là điểm xuất phát của đồ thị — rolling update giữ pod cũ chạy nên
@@ -1265,7 +1296,7 @@ kết quả các lần đó chỉ dùng tham khảo. Sửa thêm nhờ đánh gi
 - **Đồ thị gọi đa nguồn** (mỗi cạnh ghi nguồn, hiện trên trang chi tiết mục "What was analysed"):
   config (host trong env và ConfigMap; tên trần chỉ khi tên biến có HOST/URL/ADDR…), metric (Beyla
   `http_client_*`, `db_client_*`; khớp Service theo tiền tố chỉ khi duy nhất), trace (span cha/con, kể
-  cả khác namespace), log (host trong dòng lỗi, cả pod đang crash), annotation (`ns/name`). lab1: 31 cạnh.
+  cả khác namespace), log (host trong dòng lỗi, cả pod đang crash). lab1: 31 cạnh.
 - **Nguồn thay đổi mới:** rollout StatefulSet/DaemonSet (ControllerRevision), `GitOpsSync` (Argo CD
   `status.history`), `HelmRelease` (Secret release của Helm), `SecretChange`; ConfigMap/Secret chỉ tính
   khi có pod dùng; **tạo mới** có prior ×0,4.
@@ -1273,11 +1304,6 @@ kết quả các lần đó chỉ dùng tham khảo. Sửa thêm nhờ đánh gi
   không gửi `data`), rồi chỉ giữ tên, nhãn, thời điểm tạo, managedFields (manager/operation/time) và **bỏ
   annotation** (`last-applied-configuration` có thể chứa nguyên Secret). Đây là ngoại lệ có kiểm soát của
   quy tắc "không đọc Secret" — giá trị không bao giờ tới backend; có test.
-- **Học từ phản hồi:** engineer/admin bấm "Right cause / Not it" trên từng nguyên nhân
-  (`POST /rca/runs/{id}/hypotheses/{rank}/feedback`, `user` nhận 403); `rca_weights` đếm theo loại sự
-  kiện gốc và từng luật trong chuỗi; hệ số `2·(đúng+2)/(tổng+4)` kẹp [0,5; 1,5]; đổi ý không đếm hai lần;
-  `GET /rca/weights`; `rca_eval --feedback` ghi nhãn kịch bản làm phản hồi. Không học từ verdict của AI.
-  Đã kiểm qua HTTP thật (rồi xoá đúng dữ liệu test); **chưa có phản hồi thật**.
 - **Phát hiện bất thường:** change-point (điểm tách hai đoạn khác nhau nhất, theo MAD) thay cho "30% đầu
   cửa sổ"; lỗi/độ trễ request so với **cùng giờ hôm qua** (bỏ qua nếu ≤ 1,5 lần); `MemoryLeak` (xu hướng
   tăng đều r² ≥ 0,8, chạm limit trong 2 giờ); mẫu log mới so với **6 giờ trước** cửa sổ.
@@ -1287,8 +1313,7 @@ kết quả các lần đó chỉ dùng tham khảo. Sửa thêm nhờ đánh gi
 - **Đánh giá lại** sau refactor (`20261008-073724`): vẫn **top-1 8/8**, ~1,5 giây (đọc cả cụm), k8sgpt 6/8.
 
 **Giới hạn đã biết:** phụ thuộc chỉ thấy được khi có dấu vết (config, metric, trace, log, chú thích) —
-địa chỉ nằm trong Secret thì không (giá trị Secret không được đọc); trọng số học được chưa có dữ liệu
-phản hồi thật; bộ quét giữ trạng thái trong bộ nhớ.
+địa chỉ nằm trong Secret thì không (giá trị Secret không được đọc); địa chỉ dịch vụ khi đó phải khai bằng chú thích.
 
 ---
 
@@ -1368,7 +1393,7 @@ vào Prometheus qua remote write) và trace (đẩy vào Tempo). K8s-Hub và RCA
 - Người dùng đã nâng cấp: pod 2/2, 0 restart, limit 2Gi, vị trí đọc lưu trên host. Log pod vào Loki
   lại; lỗi `timestamp too old` chỉ còn lúc khởi động.
 - Sau đó người dùng bật `loki.source.kubernetes_events` với `job_name = "kubernetes-events"`: Loki có
-  lịch sử Kubernetes events (logfmt) cho RCA. `deploy/observability/alloy-values.yaml` đã đổi theo
+  lịch sử Kubernetes events (nay là JSON) cho RCA. `deploy/observability/alloy-values.yaml` đã đổi theo
   tên job này.
 - **Beyla lấy mẫu mỗi 10 giây** (10/12/2026, Helm revision 10): `prometheus.scrape "beyla"` đặt
   `scrape_interval = "10s"` (trước đó mặc định 60 giây của Alloy), bằng cAdvisor (ServiceMonitor kubelet
@@ -1488,16 +1513,9 @@ không cần biến nào cho Kubernetes (tự dùng ServiceAccount của pod). T
 chart + Argo CD ở trên, không dùng workspace.
 
 **Lab đánh giá RCA** (`deploy/rca-lab/base.yaml`, **đã apply lên lab1** 07/10/2026): namespace
-`rca-lab`, Secret `k8s-hub-rca-webhook` (token, tạo bằng lệnh, không nằm trong repo), PrometheusRule
-`rca-lab-fast` (alert sau 1–2 phút thay vì 15), AlertmanagerConfig `k8s-hub-rca` gửi alert **chỉ của
-rca-lab** (strategy `OnNamespace` mặc định). Receiver gọi **Service trong cụm**
-`http://k8s-hub-backend.k8s-hub.svc:8000/api/v1/rca/alerts` — **đã apply 06/12/2026** (trước đó trỏ IP máy dev
-`192.168.1.27`); `kubectl diff` trước khi apply chỉ đổi đúng URL, Alertmanager nạp lại cấu hình thành công
-~1 phút sau (`alertmanager_config_last_reload_successful 1`). Đã kiểm chỉ đọc: backend trên cụm có `ALERTMANAGER_WEBHOOK_TOKEN`, Secret `k8s-hub-rca-webhook` có trong
-`rca-lab`, pod Alertmanager gọi `…svc:8000/api/v1/health` được (`{"status":"ok"}`), namespace `k8s-hub`
-không có NetworkPolicy. Chưa kiểm token hai bên có trùng nhau không (không đọc giá trị Secret): sai thì
-backend trả 401 cho Alertmanager; chưa chạy kịch bản `rca-lab` đầu-cuối với backend trên cụm. Muốn chẩn đoán bằng backend ở máy dev thì đổi URL về IP máy và chạy
-uvicorn `--host 0.0.0.0`. Xoá hết: `kubectl delete namespace rca-lab`.
+`rca-lab`, nơi `rca_eval` tạo lỗi. Trên cụm **vẫn còn** PrometheusRule `rca-lab-fast`, AlertmanagerConfig `k8s-hub-rca` và
+Secret `k8s-hub-rca-webhook` của phần webhook đã bỏ khỏi mã: bản đang chạy trên lab1 còn dùng, sau khi triển khai bản mới thì
+Alertmanager nhận 404 và nên xoá ba thứ này. Xoá hết: `kubectl delete namespace rca-lab`.
 
 **Pod sandbox** (nay ở repo GitOps `sandbox/sandbox.yaml`, Argo CD app `k8s-hub-sandbox`; **đã apply lên
 lab1 cũ** — cụm có vẻ đã dựng lại, chưa kiểm còn không), pod 2/2 Running lúc kiểm: namespace
@@ -1542,7 +1560,7 @@ Sắp theo mức độ nên xử lý sớm.
 - **Migration chưa áp và Alembic hai head.** Đã áp `9d4b6e1f2a73` và migration RCA mới `b81f0c2d4e57`
   vào CSDL dev (07/10/2026); lịch sử còn một head.
 - **Không có lịch sử Kubernetes events.** Alloy trên lab1 nay đẩy events vào Loki (`job="kubernetes-events"`,
-  logfmt); `events_store` đọc được cả dạng này (giá trị trong ngoặc kép có dấu cách).
+  JSON) và `events_store` đọc từ đó.
 
 - **Langfuse thiếu người dùng/hội thoại trên các lời gọi model.** Trace vẫn lên đủ (đối chiếu 25/25 lượt
   chat gần nhất), có số token; nhưng Langfuse 4.38 chạy chế độ `events_only` lưu `userId`/`sessionId`
@@ -1641,11 +1659,6 @@ Sắp theo mức độ nên xử lý sớm.
   (trước đây 240px trên màn 390px, còn khoảng 150px cho nội dung).
 
 ### Còn tồn tại
-
-**000. Webhook RCA trên cụm chưa thử đầu-cuối.** Alertmanager đã gọi Service của backend trong cụm
-(apply 06/12/2026), nhưng chưa có alert thật nào đi qua đường mới, và chưa kiểm token trong Secret
-`k8s-hub-rca-webhook` (rca-lab) trùng `ALERTMANAGER_WEBHOOK_TOKEN` của backend — lệch thì mọi alert bị 401.
-Kiểm bằng một kịch bản `rca-lab` (mục 5, "Lab đánh giá RCA").
 
 **000b. Máy dev không có kubeconfig của lab1** (`kubectl` trỏ `localhost:8080`, kiểm 06/12/2026; từ
 30/11 file cũ không khớp CA mới). Thao tác cụm bằng `ssh lab1@lab1` rồi `kubectl` trên node. Bản app

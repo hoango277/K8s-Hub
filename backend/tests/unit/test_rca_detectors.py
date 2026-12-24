@@ -16,7 +16,6 @@ from app.modules.rca import events_store, topology
 from app.modules.rca.detectors import Context, Found, changes, pods, spike, workloads
 from app.modules.rca.detectors.logs import new_templates
 from app.modules.rca.snapshot import Snapshot
-from app.modules.tools.redact import redact_object
 
 NS = "shop"
 T0 = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -31,7 +30,6 @@ _NAMESPACED_ATTRS = (
     "controllerrevisions",
     "services",
     "endpoints",
-    "ingresses",
     "pvcs",
     "configmaps",
     "hpas",
@@ -126,7 +124,7 @@ def test_api_event_keeps_first_and_last_occurrence():
     assert ev.at == T0 + timedelta(minutes=9)
 
 
-def test_loki_event_line_json_and_logfmt():
+def test_loki_event_line():
     ts = int((T0.timestamp()) * 1e9)
     as_json = LogLine(
         ts,
@@ -141,12 +139,10 @@ def test_loki_event_line_json_and_logfmt():
             }
         ),
     )
-    as_logfmt = LogLine(ts, {"namespace": NS}, 'kind=Pod name=p reason=Killing type=Normal msg="x"')
     garbage = LogLine(ts, {}, "not an event")
-    a, b = events_store.from_loki(as_json), events_store.from_loki(as_logfmt)
+    a = events_store.from_loki(as_json)
     assert a and a.reason == "Unhealthy" and a.message == "Readiness probe failed"
     assert a.namespace == NS and a.at == T0 and a.source == "loki"
-    assert b and b.reason == "Killing" and b.kind == "Pod"
     assert events_store.from_loki(garbage) is None
 
 
@@ -173,44 +169,6 @@ def test_topology_links_pods_services_config_and_deleted_pods():
     # A pod seen only in event history still finds its Deployment by name.
     gone = topo.ensure_pod(NS, "api-7d9f-zzzzz")
     assert topo.pod_owner(gone) and topo.pod_owner(gone).name == "api"
-
-
-def test_resources_box_the_events_with_what_joins_them_and_who_calls_the_symptom():
-    """The causal graph's boxes: api's pod can't be scheduled and its Service has no
-    endpoints. The pod's workload and the Service's are drawn, and web, which calls api,
-    sees the failure next; db (no event, calls nobody hit) is left out."""
-    snap = Snapshot(T0)
-    web = deployment("web")
-    web["metadata"]["annotations"] = {topology.DEPENDS_ON_ANNOTATION: "api"}
-    snap.deployments = [web, deployment("api"), deployment("db")]
-    snap.replicasets = [rs("api-7d9f", "api", 2, -10, "api:2")]
-    snap.pods = [pod("api-7d9f-abcde", "api-7d9f", "api")]
-    snap.services = [{"metadata": {"name": "api"}, "spec": {"selector": {"app": "api"}}}]
-    topo = topology.build(namespaced(snap))
-    stuck = topo.entities[f"Pod/{NS}/api-7d9f-abcde"]
-    svc = topo.entities[f"Service/{NS}/api"]
-
-    # Read back as the pipeline stores the graph: through redact_object, which blanks
-    # string fields named "key" — the ids must survive it.
-    out = redact_object(topo.resources([stuck, svc], [svc]))
-    assert {n["id"] for n in out["nodes"]} == {
-        stuck.key, svc.key, f"Workload/{NS}/api", f"Workload/{NS}/web"
-    }
-    links = {(x["source"], x["target"], x["kind"]): x["sources"] for x in out["links"]}
-    assert (f"Workload/{NS}/api", stuck.key, "owns") in links
-    assert (svc.key, f"Workload/{NS}/api", "selects") in links
-    # web calls the Service, whose box is drawn: the call lands there.
-    assert links[(f"Workload/{NS}/web", svc.key, "calls")] == ["annotation"]
-
-
-def test_depends_on_annotation_adds_call_edges():
-    snap = Snapshot(T0)
-    web = deployment("web")
-    web["metadata"]["annotations"] = {topology.DEPENDS_ON_ANNOTATION: "api, db"}
-    snap.deployments = [web, deployment("api"), deployment("db")]
-    topo = topology.build(namespaced(snap))
-    callees = topo.related(topology.workload(NS, "web"), "callee")
-    assert {e.name for e in callees} == {"api", "db"}
 
 
 def test_a_mounted_service_config_names_the_services_it_calls():
@@ -531,13 +489,13 @@ def test_error_lines_of_a_pod_quiet_before_are_a_step_up():
 def test_a_tenfold_latency_step_under_200ms_is_a_latency_spike():
     """Sock Shop's carts under a Chaos Mesh CPU stress: p95 0.018 s -> 0.185 s. The old 200 ms
     floor missed it; a step that stays under 50 ms is still ignored."""
-    from app.modules.rca.detectors.metrics import LATENCY_STEP, _step_up
+    from app.modules.rca.detectors.metrics import LATENCY_STEP, step_up
 
     slow = [(float(i), 0.018) for i in range(20)] + [(float(20 + i), 0.185) for i in range(8)]
-    hit = _step_up(slow, **LATENCY_STEP)
+    hit = step_up(slow, **LATENCY_STEP)
     assert hit is not None and hit[1] == 0.018 and hit[2] == 0.185
     tiny = [(float(i), 0.010) for i in range(20)] + [(float(20 + i), 0.030) for i in range(8)]
-    assert _step_up(tiny, **LATENCY_STEP) is None
+    assert step_up(tiny, **LATENCY_STEP) is None
 
 
 def test_new_templates_only_reports_errors_that_appeared_after_the_spike():
@@ -573,14 +531,14 @@ def test_edited_service_is_a_change_and_names_a_target_port_its_pods_lack():
 
 
 def test_a_log_line_names_its_peer_after_a_host_label():
-    from app.modules.rca.topology import hosts_in_log
+    from app.modules.rca.topology import candidate_hosts
 
     thrift = ("Thrift: TSocket::open() connect() <Host: user-service Port: 9090>: "
               "Connection refused")  # fmt: skip
-    assert "user-service" in hosts_in_log(thrift)
-    assert "cache" in hosts_in_log("failed to connect to cache: timeout")
-    assert "db" in hosts_in_log('error host="db" refused')
-    assert hosts_in_log("SearchHandler GetProfiles failed") == set()
+    assert "user-service" in candidate_hosts(thrift)
+    assert "cache" in candidate_hosts("failed to connect to cache: timeout")
+    assert "db" in candidate_hosts('error host="db" refused')
+    assert candidate_hosts("SearchHandler GetProfiles failed") == set()
 
 
 def test_first_replicaset_of_a_new_deployment_is_not_a_scale_change():

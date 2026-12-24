@@ -4,6 +4,7 @@
  * app/modules/rca/{model,pipeline,report,remediation}.py.
  */
 
+/** "alert" and "scan" only occur in old runs: K8s-Hub no longer starts those. */
 export type RcaTrigger = "manual" | "chat" | "alert" | "scan";
 export type RcaStatus = "pending" | "running" | "completed" | "failed";
 export type ReportStatus = "none" | "running" | "done" | "failed";
@@ -58,7 +59,7 @@ export interface RcaEdge {
   why: string;
 }
 
-export type DependencySource = "config" | "metric" | "trace" | "log" | "annotation";
+export type DependencySource = "config" | "metric" | "trace" | "log";
 
 export interface RcaDependency {
   /** Entity keys: "Workload/langfuse/langfuse-worker" → "Service/database/pg-rw". */
@@ -76,30 +77,8 @@ export interface RcaGraph {
   dependencies?: RcaDependency[];
   /** Layer 1 — which service: Multi-source BARO's ranking. null = not run (whole-cluster run, or turned off); older runs lack it. */
   baro?: RcaServiceRanking | null;
-  /** The graph events' resources and how they are joined, for the causal graph's boxes. Older runs lack it. */
-  resources?: RcaResources | null;
-}
-
-export interface RcaResource {
-  /** "Workload/shop/api", as `Entity.key`. */
-  id: string;
-  kind: string;
-  sub: string;
-  namespace: string | null;
-  name: string;
-}
-
-export interface RcaResourceLink {
-  source: string;
-  target: string;
-  kind: "owns" | "selects" | "calls" | "runs_on" | "uses";
-  /** For calls: what saw them (config, metric, trace, log, annotation). */
-  sources: DependencySource[];
-}
-
-export interface RcaResources {
-  nodes: RcaResource[];
-  links: RcaResourceLink[];
+  /** Score of each graph event by event id, 0 to 1: together they make 1. */
+  scores: Record<string, number>;
 }
 
 export interface RcaRankedService {
@@ -114,13 +93,9 @@ export interface RcaRankedService {
 }
 
 export interface RcaServiceRanking {
-  method: string;
   /** Start of the anomaly; null = no anomaly found. */
   anomaly_at: string | null;
-  /** Where that start came from: BARO's BOCPD, or the detectors (requests stepped up). */
-  start_from?: "bocpd" | "detectors" | "";
   services: RcaRankedService[];
-  columns: { metrics?: number; logs?: number };
   /** Why nothing is ranked, when nothing is. */
   note: string;
 }
@@ -139,8 +114,6 @@ export interface RcaHypothesis {
   chain: string[];
   rules: string[];
   verdict: Verdict | null;
-  feedback?: "correct" | "wrong" | null;
-  feedback_by_email?: string | null;
   /** Enabled skills for this cause (metadata.rca-events), best first; at most two. */
   skills?: RcaSkillRef[];
 }
@@ -234,14 +207,6 @@ export interface RcaRunCreate {
 export interface RcaTargets {
   namespaces: string[];
   error: string | null;
-}
-
-export interface RcaWeight {
-  key: string;
-  positive: number;
-  negative: number;
-  factor: number;
-  updated_at: string;
 }
 
 export interface WorkloadRef {

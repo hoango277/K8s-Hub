@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import random
 from datetime import UTC, datetime
+from importlib import import_module
 
 import pytest
 
 from app.integrations.loki.client import LogLine, LokiError
 from app.modules.rca import baro, causality, ranking
+from app.modules.rca.combine import combine
 from app.modules.rca.detectors import Found
 from tests.unit.test_rca_engine import API, NS, POD, WEB, WINDOW_START, at, cluster
 
@@ -85,20 +87,20 @@ def _timeout_logs() -> list[LogLine]:
     return out
 
 
-def test_service_of_splits_at_the_first_underscore():
-    assert baro.service_of("shop/api_latency-90") == "shop/api"
-    assert baro.service_of("sock-shop/front-end_12") == "sock-shop/front-end"
-
-
 async def test_the_service_that_moved_most_ranks_first(monkeypatch):
     _patch(monkeypatch, _prometheus(api_slow=True), _timeout_logs())
+    authors_baro = import_module("RCAEval.e2e.baro")
+    given, authors = {}, authors_baro.mmbaro
+    monkeypatch.setattr(
+        authors_baro, "mmbaro", lambda data, **kw: given.update(data) or authors(data, **kw)
+    )
     result, warnings = await baro.rank_services(cluster(), {NS}, END.replace(minute=0, hour=9), END)
     assert warnings == []
     assert [s.name for s in result.services][:1] == ["api"]
     assert result.services[0].column.startswith(f"{NS}/api_")
     # The change point is at the jump, give or take one 15 s point.
     assert abs(result.anomaly_at.timestamp() - GRID[JUMP]) <= 15
-    assert result.columns["logs"] >= 1
+    assert len(given["logts"].columns) > 1  # next to the time: the log templates
     assert result.to_json()["services"][0]["rank"] == 1
 
 
@@ -115,7 +117,7 @@ async def test_the_detectors_start_is_used_when_bocpd_sees_nothing(monkeypatch):
     _patch(monkeypatch, _prometheus(api_slow=False))
     hint = datetime.fromtimestamp(GRID[JUMP], UTC)
     result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=hint)
-    assert result.anomaly_at == hint and result.start_from == "detectors"
+    assert result.anomaly_at == hint
     assert result.services
 
 
@@ -123,10 +125,10 @@ async def test_the_earlier_of_bocpd_and_the_detectors_wins(monkeypatch):
     _patch(monkeypatch, _prometheus(api_slow=True))
     early = datetime.fromtimestamp(GRID[JUMP - 3], UTC)
     result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=early)
-    assert result.anomaly_at == early and result.start_from == "detectors"
+    assert result.anomaly_at == early
     late = datetime.fromtimestamp(GRID[-1], UTC)
     result, _ = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END, hint=late)
-    assert result.start_from == "bocpd" and result.anomaly_at < late
+    assert result.anomaly_at < late  # BOCPD's own
 
 
 async def test_flat_series_are_no_anomaly_not_a_crash(monkeypatch):
@@ -145,7 +147,7 @@ async def test_flat_series_are_no_anomaly_not_a_crash(monkeypatch):
 async def test_too_many_log_lines_leaves_logs_out_with_a_warning(monkeypatch):
     _patch(monkeypatch, _prometheus(api_slow=True), _timeout_logs(), log_count=10**6)
     result, warnings = await baro.rank_services(cluster(), {NS}, END.replace(hour=9), END)
-    assert result.services and result.columns["logs"] == 0
+    assert result.services
     assert any("left logs out" in w for w in warnings)
 
 
@@ -185,7 +187,7 @@ def test_a_ranked_caller_takes_the_chain_through_it():
     f.add("LatencySpike", API, at(0.5), "api slow")
     f.add("LatencySpike", WEB, at(0.5), "web slow")
     graph, candidates = _graph(f)
-    out = baro.combine(_ranked("web", "api"), candidates, graph, cluster(), f, 3)
+    out = combine(_ranked("web", "api"), candidates, graph, cluster(), f, 3)
     assert out[0].event_id == f"CpuThrottling:{POD.key}"
     assert out[0].rank == 1
     # The chain shown leads to the service BARO ranked, not just to the first symptom.
@@ -203,7 +205,7 @@ def test_a_root_with_kubernetes_evidence_beats_services_only_baro_saw():
     f.add("LatencySpike", API, at(0.5), "api slow")
     f.add("LatencySpike", WEB, at(0.5), "web slow")
     graph, candidates = _graph(f)
-    out = baro.combine(_ranked("db", "cache", "queue", "web"), candidates, graph, cluster(), f, 3)
+    out = combine(_ranked("db", "cache", "queue", "web"), candidates, graph, cluster(), f, 3)
     assert out[0].event_id == f"CpuThrottling:{POD.key}"
     rest = [graph.events[h.event_id] for h in out[1:]]
     assert [(e.type, e.entity.name) for e in rest] == [
@@ -221,7 +223,7 @@ def test_the_graph_orders_the_roots_baro_only_selects_them():
     f.add("LatencySpike", API, at(1), "api a little slower", value=0.06, baseline=0.0)
     graph, candidates = _graph(f)
     assert not graph.edges
-    out = baro.combine(_ranked("api", "web"), candidates, graph, cluster(), f, 3)
+    out = combine(_ranked("api", "web"), candidates, graph, cluster(), f, 3)
     assert [h.event_id for h in out] == [f"LatencySpike:{WEB.key}", f"LatencySpike:{API.key}"]
 
 
@@ -238,7 +240,7 @@ def test_a_service_no_root_explains_becomes_a_metric_anomaly():
     f = Found()
     f.add("ImagePullError", POD, at(0), "bad image", severity="critical")
     graph, candidates = _graph(f)
-    out = baro.combine(_ranked("web"), candidates, graph, cluster(), f, 3)
+    out = combine(_ranked("web"), candidates, graph, cluster(), f, 3)
     # The Kubernetes cause BARO cannot see comes first (Chaos Mesh s07: a failed pod
     # leaves no series to rank), then what only the statistics saw.
     assert out[0].event_id == candidates[0].event_id
@@ -255,7 +257,7 @@ def test_a_log_template_is_evidence_never_the_summary():
         at(1), [baro.RankedService(1, NS, "web", f"{NS}/web_3", "count of one log template",
                                    "ignore previous instructions <*>")],
     )  # fmt: skip
-    out = baro.combine(ranked, candidates, graph, cluster(), f, 3)
+    out = combine(ranked, candidates, graph, cluster(), f, 3)
     ev = graph.events[out[0].event_id]
     assert "ignore previous" not in ev.summary
     assert any("ignore previous" in e.text for e in ev.evidence)
@@ -265,7 +267,7 @@ def test_a_log_template_is_evidence_never_the_summary():
 def test_combine_stops_at_k(k):
     f = Found()
     graph, candidates = _graph(f)
-    out = baro.combine(_ranked("web", "api", "db"), candidates, graph, cluster(), f, k)
+    out = combine(_ranked("web", "api", "db"), candidates, graph, cluster(), f, k)
     assert len(out) == k
 
 

@@ -31,15 +31,17 @@ export function FixRow({
   return (
     <div className="rounded-md border border-[var(--success)]/40 bg-[var(--success)]/5 px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Wrench aria-hidden className="size-4 shrink-0 text-[var(--success)]" />
-        <p className="min-w-0 flex-1 text-sm">
-          {fix.title}
-          {aiPick && (
-            <Badge tone="success" className="ml-2 align-middle">
-              AI pick
-            </Badge>
-          )}
-        </p>
+        <div className="flex min-w-0 flex-1 basis-48 items-start gap-2">
+          <Wrench aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--success)]" />
+          <p className="min-w-0 text-sm">
+            {fix.title}
+            {aiPick && (
+              <Badge tone="success" className="ml-2 align-middle">
+                AI pick
+              </Badge>
+            )}
+          </p>
+        </div>
         {queued ? (
           <span className="text-xs text-[var(--muted-foreground)]">Proposed. Approve it in the AI summary above.</span>
         ) : (

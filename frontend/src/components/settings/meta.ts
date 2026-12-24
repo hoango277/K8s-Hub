@@ -175,20 +175,6 @@ export const FIELDS: Record<string, FieldMeta> = {
     step: 1,
     help: "Read-only lookups the AI may make to confirm the top causes before writing its report. 0 = report from the graph alone.",
   },
-  RCA_SCAN_INTERVAL_MINUTES: {
-    label: "Scan for problems every",
-    section: "cluster",
-    control: "number",
-    unit: "minutes",
-    step: 5,
-    help: "Diagnose new problems in the scanned namespaces automatically, once per problem. 0 turns the scan off.",
-  },
-  RCA_SCAN_NAMESPACES: {
-    label: "Scanned namespaces",
-    section: "cluster",
-    control: "namespaces",
-    help: "Namespaces the periodic scan watches. Leave empty to scan the whole cluster.",
-  },
   SANDBOX_BACKEND: {
     label: "Sandbox",
     section: "cluster",

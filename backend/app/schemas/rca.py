@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-RcaTrigger = Literal["manual", "chat", "alert", "scan"]
+RcaTrigger = Literal["manual", "chat", "alert", "scan"]  # alert, scan: only in old runs
 RcaStatus = Literal["pending", "running", "completed", "failed"]
 ReportStatus = Literal["none", "running", "done", "failed"]
 TargetKind = Literal["Workload", "Pod", "Service"]
@@ -72,28 +72,10 @@ class HypothesisOut(BaseModel):
     chain: list[str]
     rules: list[str]
     verdict: Literal["confirmed", "refuted", "unclear"] | None
-    feedback: Literal["correct", "wrong"] | None = Field(
-        default=None, description="An engineer's judgement of this cause"
-    )
-    feedback_by_email: str | None = None
     skills: list[SkillRef] = Field(
         default_factory=list,
         description="Enabled skills for the event types of this cause's chain, best first",
     )
-
-
-class FeedbackIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    correct: bool = Field(description="True: this is the root cause. False: it is not")
-
-
-class WeightOut(BaseModel):
-    key: str = Field(description="rule:<id> or type:<event type>")
-    positive: int
-    negative: int
-    factor: float = Field(description="Multiplier applied to the rule weight or type prior")
-    updated_at: datetime
 
 
 class RcaRunSummary(BaseModel):
@@ -124,7 +106,8 @@ class RcaRunOut(RcaRunSummary):
     steps: list[RcaStep]
     warnings: list[str]
     graph: dict[str, Any] | None = Field(
-        description="events (with evidence), edges (cause, effect, rule, weight, why), seeds"
+        description="events (with evidence), edges (cause, effect, rule, weight, why), "
+        "seeds, scores (event id → its share of the total, 0 to 1)"
     )
     hypotheses: list[HypothesisOut]
     report: dict[str, Any] | None
@@ -144,9 +127,7 @@ class ProposeFixOut(BaseModel):
 
 
 __all__ = [
-    "FeedbackIn",
     "HypothesisOut",
-    "WeightOut",
     "ProposeFixOut",
     "RcaRunCreate",
     "RcaRunOut",

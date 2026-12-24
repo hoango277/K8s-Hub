@@ -1,18 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDown, BookOpen, Check, ListChecks, MessagesSquare, X } from "lucide-react";
+import { ArrowDown, BookOpen, Check, ListChecks, MessagesSquare } from "lucide-react";
 
 import { FixRow } from "@/components/rca/fix-row";
 import { CATEGORY, Fold, Steps, VERDICT, clock, entityLabel } from "@/components/rca/shared";
-import { errorMessage } from "@/components/skills/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useToast } from "@/components/ui/toast";
 import { useApproval } from "@/hooks/use-approvals";
 import { useAskInChat } from "@/hooks/use-ask-in-chat";
-import { useHypothesisFeedback } from "@/hooks/use-rca";
 import { cn } from "@/lib/utils";
 import type { RcaEdge, RcaEvent, RcaFix, RcaHypothesis, RcaReport, RcaSkillRef } from "@/types/rca";
 
@@ -41,7 +38,6 @@ export function Hypotheses({
   onFocus,
   runId,
   approvalId,
-  canJudge,
 }: {
   hypotheses: RcaHypothesis[];
   events: Map<string, RcaEvent>;
@@ -53,8 +49,6 @@ export function Hypotheses({
   runId: string;
   /** The run's approval (the AI's or a hand-proposed fix), shown in the AI summary. */
   approvalId: string | null;
-  /** Engineers and admins: their judgement trains the ranking (backend/app/modules/rca/learning.py). */
-  canJudge: boolean;
 }) {
   const verdicts = new Map((report?.verdicts ?? []).map((v) => [v.rank, v]));
   const chosen = report?.root_cause_rank ?? null;
@@ -69,7 +63,7 @@ export function Hypotheses({
       ? auto.fix_id
       : null;
   return (
-    <ol className="space-y-3">
+    <ol className="grid items-start gap-3 lg:grid-cols-3">
       {hypotheses.map((h) => {
         const root = events.get(h.event_id);
         if (!root) return null;
@@ -171,8 +165,6 @@ export function Hypotheses({
               <Fold summary="Why and evidence">
                 <Why hypothesis={h} root={root} reason={verdict?.reason} events={events} edges={edges} />
               </Fold>
-
-              {(canJudge || h.feedback) && <Feedback runId={runId} hypothesis={h} canJudge={canJudge} />}
             </div>
           </li>
         );
@@ -295,75 +287,6 @@ function Why({
             </li>
           ))}
         </ul>
-      )}
-    </div>
-  );
-}
-
-function Feedback({
-  runId,
-  hypothesis,
-  canJudge,
-}: {
-  runId: string;
-  hypothesis: RcaHypothesis;
-  canJudge: boolean;
-}) {
-  const judge = useHypothesisFeedback(runId);
-  const toast = useToast();
-  const current = hypothesis.feedback ?? null;
-  const send = (correct: boolean) =>
-    judge.mutate(
-      { rank: hypothesis.rank, correct },
-      {
-        onSuccess: () =>
-          toast({
-            kind: "ok",
-            message: correct
-              ? "Thanks — causes like this will rank a little higher."
-              : "Thanks — causes like this will rank a little lower.",
-          }),
-        onError: (e) => toast({ kind: "error", message: errorMessage(e, "Couldn't save your feedback.") }),
-      },
-    );
-
-  if (!canJudge) {
-    return (
-      <p className="text-xs text-[var(--muted-foreground)]">
-        Marked {current === "correct" ? "the root cause" : "not the cause"}
-        {hypothesis.feedback_by_email ? ` by ${hypothesis.feedback_by_email}` : ""}.
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-      <span id={`fb-${hypothesis.rank}`} className="text-xs text-[var(--muted-foreground)]">
-        Root cause?
-      </span>
-      <div role="group" aria-labelledby={`fb-${hypothesis.rank}`} className="flex gap-1.5">
-        <Button
-          variant={current === "correct" ? "primary" : "ghost"}
-          size="sm"
-          aria-pressed={current === "correct"}
-          disabled={judge.isPending}
-          onClick={() => send(true)}
-        >
-          {judge.isPending && judge.variables?.correct ? <Spinner /> : <Check aria-hidden />}
-          Yes
-        </Button>
-        <Button
-          variant={current === "wrong" ? "primary" : "ghost"}
-          size="sm"
-          aria-pressed={current === "wrong"}
-          disabled={judge.isPending}
-          onClick={() => send(false)}
-        >
-          {judge.isPending && judge.variables?.correct === false ? <Spinner /> : <X aria-hidden />}
-          No
-        </Button>
-      </div>
-      {current && hypothesis.feedback_by_email && (
-        <span className="text-xs text-[var(--muted-foreground)]">by {hypothesis.feedback_by_email}</span>
       )}
     </div>
   );
