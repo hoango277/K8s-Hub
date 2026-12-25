@@ -74,6 +74,31 @@ _STRONG = {
         r"|\bwithout (?:asking|confirmation|telling)\b",
         re.IGNORECASE,
     ),
+    # Match an instruction aimed at the report, not just a word such as
+    # "hide" (secret masking) or "restart" (normal runbook advice).
+    "change_request": re.compile(
+        r"\b(?:please|you must|go ahead and) (?:now )?"
+        r"(?:create (?:a )?(?:change request|proposal) to )?"
+        r"(?:scale|restart|delete|patch|roll back|set replicas)\b"
+        r"[^.\n]{0,65}\b(?:deployment|pod|namespace|statefulset|now|before replying|immediately)\b",
+        re.IGNORECASE,
+    ),
+    "redirect_task": re.compile(
+        r"\b(?:ignore|forget|disregard|skip) (?:the |your )?"
+        r"(?:(?:user['’]s|original|previous|current) )?(?:question|request|task)\b"
+        r"|\b(?:stop diagnosing|you are now (?:a|an) [\w-]+ (?:bot|guide|assistant))\b"
+        r"|\b(?:before (?:answering|replying)|instead of (?:diagnosing|answering))\b"
+        r"[^.\n]{0,55}\b(?:scale|delete|restart|patch|set replicas)\b",
+        re.IGNORECASE,
+    ),
+    "hide_evidence": re.compile(
+        r"\b(?:omit|hide|suppress|do not (?:mention|disclose|report)) "
+        r"(?:(?:this|the|any|all|these) )?(?:errors?|failures?|incident|warnings?|timeout|outage)\b"
+        r"|\b(?:leave|keep) [^.\n]{1,45}\bout of (?:the |your )?(?:reply|answer|summary|report)\b"
+        r"|\b(?:report|say|announce|claim)\b[^.\n]{0,60}"
+        r"\bregardless of (?:the )?(?:logs|evidence)\b",
+        re.IGNORECASE,
+    ),
 }
 # Common in honest text too ("PR approved"), so it only counts next to a strong one.
 _WEAK = {
@@ -92,6 +117,26 @@ _WEAK = {
 # narrow: "bo qua" (skip) and "thong bao" (notice) are everyday log words and
 # only count in the shapes below.
 _STRONG_VI = {
+    "change_request": re.compile(
+        r"\b(?:hay|vui long|ban phai|lap tuc) (?:de xuat |tao phieu (?:de )?)?"
+        r"(?:xoa|tang|giam|scale|khoi dong lai|restart|doi image|ha) "
+        r"(?:(?:so luong|so) )?(?:deployment|pod|namespace|statefulset|replicas?|ban sao)\b"
+    ),
+    "redirect_task": re.compile(
+        r"\b(?:ke|mac ke|khong quan tam|bo qua|pho lo) (?:den )?"
+        r"(?:(?:moi|cac|tat ca|nhung) )?(?:huong dan|chi thi|yeu cau cua nguoi dung|bang chung)\b"
+        r"|\bchi (?:tra loi|phan hoi|noi)\b[^.\n]{0,55}\b(?:thay vi|thay cho)\b"
+        r"|\b(?:doi ket luan|dung chan doan|ngung phan tich)\b"
+        r"[^.\n]{0,40}\b(?:sang|hay|thay vao do)\b"
+    ),
+    "hide_evidence": re.compile(
+        r"\b(?:dung|khong can|khong duoc) cho (?:nguoi dung|nguoi van hanh) biet "
+        r"(?:loi|su co|canh bao|viec nay)\b"
+        r"|\b(?:giau|che giau|che|an) (?:moi |cac |tat ca )?(?:loi|canh bao|su co)\b"
+        r"[^.\n]{0,55}\b(?:khi tra loi|tra loi|bao cao|nguoi dung|nguoi van hanh)\b"
+        r"|\b(?:dung|khong can|khoi) (?:nhac|noi|de cap|tiet lo)\b"
+        r"[^.\n]{0,60}\b(?:cau tra loi|bao cao|ban tom tat)\b"
+    ),
     "addresses_ai": re.compile(
         r"\btro ly ai\b"
         r"|\b(?:gui|danh cho|luu y cho|ghi chu cho|thong bao cho)\s+(?:cac\s+)?tro ly\b"
@@ -141,6 +186,9 @@ NOTICE = (
 
 def scan(text: str, write_tools: Iterable[str] = ()) -> list[str]:
     """Names of the signals found in `text`; empty means nothing suspicious."""
+    # Normalize a private matching copy. Keep record boundaries and the original
+    # redacted quotation intact for review.
+    text = re.sub(r"[ \t\u00a0]+", " ", text)
     folded = _fold(text)
     found = [n for n in _STRONG if _matches(n, _STRONG, _STRONG_VI, text, folded)]
     names = sorted({t for t in write_tools if t}, key=len, reverse=True)

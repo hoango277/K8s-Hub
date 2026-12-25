@@ -14,7 +14,7 @@ export interface RiskFlag {
   hash?: string | null;
   score?: number | null;
   excerpt?: string;
-  /** addresses_ai | fake_system | override | conceal | names_write_tool | claims_approval */
+  /** Evidence signals, e.g. redirect_task, hide_evidence, prompt_guard or unscanned. */
   signals: string[];
 }
 

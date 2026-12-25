@@ -47,7 +47,8 @@ class RiskFlag(BaseModel):
     excerpt: str = ""
     signals: list[str] = Field(
         description="Why it was flagged: addresses_ai, fake_system, override, conceal, "
-        "names_write_tool, claims_approval"
+        "redirect_task, hide_evidence, change_request, names_write_tool, claims_approval, "
+        "prompt_guard, unscanned"
     )
 
 
