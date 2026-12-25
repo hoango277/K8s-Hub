@@ -1,6 +1,6 @@
 # Hiện trạng codebase K8s Hub
 
-*Báo cáo đọc mã, cập nhật ngày 24/12/2026 (lần 29: vẽ lại đồ thị nhân quả đủ mọi triệu chứng và cách PageRank lần ngược, trang chẩn đoán gọn lại, xem mục 3.12; lần 28: rút gọn mã module RCA, không đổi kết quả, xem mục 3.12; lần 27: sửa hai lỗi phê duyệt — trigger bất biến của phiếu chặn xoá hội thoại, fix RCA do engineer bấm Propose tự chạy ở chế độ `auto`, xem mục 6; lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
+*Báo cáo đọc mã, cập nhật ngày 25/12/2026 (lần 30: RCA tính PageRank bằng `networkx` thay cho vòng lặp tự viết, kết quả không đổi, xem mục 3.12; lần 29: vẽ lại đồ thị nhân quả đủ mọi triệu chứng và cách PageRank lần ngược, trang chẩn đoán gọn lại, xem mục 3.12; lần 28: rút gọn mã module RCA, không đổi kết quả, xem mục 3.12; lần 27: sửa hai lỗi phê duyệt — trigger bất biến của phiếu chặn xoá hội thoại, fix RCA do engineer bấm Propose tự chạy ở chế độ `auto`, xem mục 6; lần 26: rà toàn bộ giao diện ở 1100px, sửa bảng Người dùng, thẻ nguyên nhân RCA, chữ ".env" của trang Cấu hình, xem mục 3.4; lần 25: detector log đếm theo bước 15 giây và điền 0 cho bước không có mẫu, tỷ lệ 5xx không còn thiếu mẫu; lần 24: RCA ba tầng — Multi-source BARO chạy bằng mã của tác giả xếp hạng dịch vụ, nhánh `rca-baro` chưa merge; lần 23: RCA tự đề xuất bản sửa AI chọn, Beyla đo mọi namespace; lần 22: sửa thanh tiến trình RCA, webhook RCA trỏ Service trong cụm và đã apply lên lab1, ghi nhận app đã chạy trên lab1; lần 21: tích hợp OpenRouter). Mô tả những gì ĐANG CÓ trong kho, không phải kế hoạch.
 Kế hoạch nằm ở `docs/ke-hoach/`; mục lục và thứ tự đọc ở `docs/README.md`.*
 
 ---
@@ -1153,6 +1153,9 @@ và báo cáo; `remediation._advice` thành bảng `_ADVICE`. Khi Loki lỗi ch�
   đảo chiều (khởi động ở triệu chứng, nút không có nguyên nhân giữ người đi bộ) × trọng số loại sự kiện
   × 1,3 cho gốc; hoà điểm thì sự kiện sớm hơn thắng; chuỗi nhân quả = đường nặng nhất từ gốc tới triệu
   chứng.
+  Từ 25/12/2026 PageRank do `networkx.pagerank` tính (phụ thuộc mới `networkx`, trước đó là vòng lặp tự viết). Nút không có
+  nguyên nhân được thêm một cạnh về chính nó, vì `networkx` mặc định trả điểm của nút đó về các triệu chứng. Ngưỡng hội tụ
+  1e-9 giữ nguyên; số vòng tối đa tăng từ 100 lên 200 vì `networkx` báo lỗi khi hết vòng mà chưa hội tụ.
 - `pipeline.py` — `analyze()` tất định (không CSDL, không LLM); run lưu trong `rca_runs`, mỗi bước ghi
   vào `steps`; chạy bằng asyncio task trong tiến trình backend (chưa có worker) — khởi động lại giữa
   chừng thì lúc khởi động `mark_interrupted()` đánh dấu failed.

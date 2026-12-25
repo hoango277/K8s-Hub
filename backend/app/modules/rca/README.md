@@ -23,7 +23,7 @@ table: look a rule up when you need it.
 | `combine.py` | The final causes: graph causes that explain a service BARO ranked, then the other graph causes, then services nothing explains |
 | `rules.py` | 137 causal rules as data; relations may chain (`owner+callee+pods`) for failures that travel along dependencies; when a workload's calls are unknown, a change of a workload next to it is a weak suspect (`unmapped_peers`) |
 | `causality.py` | Builds the event graph backwards from symptoms; no rule, no edge |
-| `ranking.py` | Personalized PageRank on the reversed graph × type prior, root bonus, earlier wins ties |
+| `ranking.py` | Personalized PageRank (`networkx`) on the reversed graph × type prior, root bonus, earlier wins ties |
 | `pipeline.py` | `analyze()` (deterministic, no LLM) and stored runs (`rca_runs`), step progress |
 | `remediation.py` | Fix candidates derived from event facts (rollback image, scale back) or advice (the `_ADVICE` table) |
 | `access.py` | Reading stored runs: who may see which, and their causes |

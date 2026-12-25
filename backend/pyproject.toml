@@ -46,6 +46,8 @@ dependencies = [
     # upgrade changes the ranking itself.
     "fse-baro==0.2.2",
     "RCAEval==1.12.3",
+    # RCA layer 2 (rca/ranking.py): Personalized PageRank
+    "networkx>=3.7",
 
     # --- Kubernetes / observability sources ---
     "kubernetes-asyncio>=31.1.0",

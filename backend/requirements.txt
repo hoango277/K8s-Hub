@@ -45,6 +45,8 @@ drain3>=0.9.11
 # versions: the ranking IS their code, so an upgrade changes results and needs re-evaluation.
 fse-baro==0.2.2
 RCAEval==1.12.3
+# RCA layer 2: Personalized PageRank over the event graph (app/modules/rca/ranking.py)
+networkx>=3.7
 
 # --- Kubernetes / observability data sources ---
 kubernetes-asyncio>=31.1.0

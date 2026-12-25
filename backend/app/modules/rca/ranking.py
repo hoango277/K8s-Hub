@@ -6,11 +6,13 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+import networkx as nx
+
 from app.modules.rca.causality import CausalGraph
 from app.modules.rca.model import EVENT_TYPES, CausalEdge, Event, Hypothesis
 
 DAMPING = 0.85
-ITERATIONS = 100
+ITERATIONS = 200  # networkx raises when it runs out; 0.85^200 is far below TOLERANCE
 TOLERANCE = 1e-9
 ROOT_BONUS = 1.3
 TOP_K = 3
@@ -18,31 +20,20 @@ MAX_CHAIN = 7
 
 
 def pagerank(graph: CausalGraph) -> dict[str, float]:
-    """How often a random walker is on each event v:
+    """How often a random walker is on each event: networkx's Personalized PageRank.
 
-        p(v) = (1 − α)·q(v) + α·Σ p(u)·w(v→u)/Σw   (+ α·p(v) when v has no cause)
-
-    It walks from effect u to cause v along the edges, heavier ones more often; with probability
-    1 − α it starts again from a symptom (q). α is DAMPING.
+    It walks from effect u to cause v, heavier edges more often; with probability 1 − DAMPING it
+    starts again from a symptom. An event without a cause points at itself, so the walker stays
+    there: networkx alone would send it back to the symptoms, and a root would lose its score.
     """
-    causes: dict[str, list[tuple[str, float]]] = defaultdict(list)
-    for e in graph.edges:
-        causes[e.effect].append((e.cause, e.weight))
+    walk = nx.DiGraph()
+    walk.add_nodes_from(graph.events)
+    walk.add_weighted_edges_from((e.effect, e.cause, e.weight) for e in graph.edges)
+    walk.add_weighted_edges_from([(v, v, 1.0) for v in graph.events if not walk.out_degree(v)])
     seeds = [s for s in graph.seeds if s in graph.events] or list(graph.events)
-    q = {v: (1 / len(seeds) if v in seeds else 0.0) for v in graph.events}
-    p = q
-    for _ in range(ITERATIONS):
-        new = {v: (1 - DAMPING) * q[v] for v in q}
-        for u in q:
-            ways = causes.get(u) or [(u, 1.0)]  # no further cause: the walker stays
-            total = sum(w for _, w in ways)
-            for v, w in ways:
-                new[v] += DAMPING * p[u] * w / total
-        moved = sum(abs(new[v] - p[v]) for v in q)
-        p = new
-        if moved < TOLERANCE:
-            break
-    return p
+    return nx.pagerank(walk, alpha=DAMPING, personalization=dict.fromkeys(seeds, 1.0),
+                       max_iter=ITERATIONS,
+                       tol=TOLERANCE / max(1, len(graph.events)))  # networkx multiplies it back
 
 
 def _chain(graph: CausalGraph, root: str) -> tuple[list[str], list[str]]:
